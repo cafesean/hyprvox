@@ -7,6 +7,9 @@ import Foundation
 public enum DictationSignal {
     public static let began = "com.hyprvox.dictation.began"
     public static let ended = "com.hyprvox.dictation.ended"
+    /// Posted by the keyboard right after it typed a dictation into the host app. HyprMux sends its
+    /// composer when it is in front and holds that text (owner 2026-12-28: "I have to submit twice").
+    public static let send = "com.hyprvox.dictation.send"
     /// The listening session (the app holds the mic between dictations) went on / off. HyprMux (2026-12-26, Sean: "the
     /// waves are not moving ... it's just spinning") keeps its AirPods audio session mixable while it is on, so it
     /// never interrupts this capture between dictations. sessionQuery asks the app to post its current state now.

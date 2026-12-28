@@ -184,6 +184,8 @@ final class KeyboardModel: ObservableObject {
             case .start(let mode):
                 levels = []
                 showsHistory = false
+                // Tell HyprMux at the tap, before the app takes the start, so its speech stops first.
+                DictationSignal.post(DictationSignal.began)
                 let seq = try link.requestStart(mode: mode)
                 panel.started(seq: seq)
                 recordingSince = Date()
@@ -286,6 +288,8 @@ final class KeyboardModel: ObservableObject {
             if let proxy {
                 proxy.insertText(Self.spaced(result.text, after: proxy.documentContextBeforeInput))
                 outcome = .typed
+                // One step instead of two: HyprMux sends its composer on this (other apps ignore it).
+                DictationSignal.post(DictationSignal.send)
             } else {
                 UIPasteboard.general.string = result.text
                 outcome = .copiedOnly

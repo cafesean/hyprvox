@@ -5,6 +5,7 @@ final class DictationSignalTests: XCTestCase {
     func testNamesMatchTheHyprMuxContract() {
         XCTAssertEqual(DictationSignal.began, "com.hyprvox.dictation.began")
         XCTAssertEqual(DictationSignal.ended, "com.hyprvox.dictation.ended")
+        XCTAssertEqual(DictationSignal.send, "com.hyprvox.dictation.send", "contract with HyprMux")
     }
 
     func testTransitionPostsOnlyOnChange() {
