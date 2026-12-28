@@ -168,4 +168,17 @@ final class KeyboardPanelTests: XCTestCase {
         XCTAssertFalse(KeyboardPanel.shouldAutoStart(pendingAt: nil, now: t0))
         XCTAssertFalse(KeyboardPanel.shouldAutoStart(pendingAt: t0, now: t0.addingTimeInterval(-1)))
     }
+
+    // x-release-captain-114 BACK on 291da0e: a began the app never took must get an ended.
+    func testBeganTheAppNeverTookGetsAnEnded() {
+        var signal = KeyboardPanel.BeganSignal()
+        signal.posted()
+        XCTAssertTrue(signal.dropped(), "no answer / start failed / cancel before the app took it: post ended")
+        XCTAssertFalse(signal.dropped(), "only once")
+        signal.posted()
+        signal.taken()
+        XCTAssertFalse(signal.dropped(), "the app took the start: its own ended covers it")
+        var fresh = KeyboardPanel.BeganSignal()
+        XCTAssertFalse(fresh.dropped(), "nothing posted: nothing to end")
+    }
 }

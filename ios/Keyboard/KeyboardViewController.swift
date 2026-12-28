@@ -95,7 +95,8 @@ final class KeyboardModel: ObservableObject {
     /// Watches the open dictation: the app must take a start or stop in time, and send the text.
     private var answerTimer: Timer?
     /// The last dictation seq the app took (seen as recordingSeq in the shared state, or its levels).
-    private var takenSeq: Int?
+    private var takenSeq: Int? { didSet { if takenSeq != nil, takenSeq == panel.recordingSeq { began.taken() } } }
+    private var began = KeyboardPanel.BeganSignal()
     private var hostActive: NSObjectProtocol?
 
     init(controller: KeyboardViewController) {
@@ -142,6 +143,7 @@ final class KeyboardModel: ObservableObject {
     func done() { run(panel.done()) }
     func cancel() {
         if panel.isTranscribing { answerTimer?.invalidate(); levels = [] }
+        endUntakenBegan()
         run(panel.cancel(state: state, fullAccess: fullAccess))
     }
 
@@ -186,6 +188,7 @@ final class KeyboardModel: ObservableObject {
                 showsHistory = false
                 // Tell HyprMux at the tap, before the app takes the start, so its speech stops first.
                 DictationSignal.post(DictationSignal.began)
+                began.posted()
                 let seq = try link.requestStart(mode: mode)
                 panel.started(seq: seq)
                 recordingSince = Date()
@@ -201,6 +204,7 @@ final class KeyboardModel: ObservableObject {
                 levels = []
             }
         } catch {
+            endUntakenBegan()
             show(error.localizedDescription)
             panel.refresh(state: state, fullAccess: fullAccess)
         }
@@ -264,8 +268,14 @@ final class KeyboardModel: ObservableObject {
         }
     }
 
+    /// Our began was never taken by the app: post ended so HyprMux turns its own listening back on.
+    private func endUntakenBegan() {
+        if began.dropped() { DictationSignal.post(DictationSignal.ended) }
+    }
+
     private func appDidNotAnswer() {
         NSLog("HyprVox keyboard: the app did not answer; treating the session as off")
+        endUntakenBegan()
         panel.appDidNotAnswer(state: state, fullAccess: fullAccess)
         levels = []
         sessionLabel = "No session"
@@ -283,6 +293,7 @@ final class KeyboardModel: ObservableObject {
     private func received(_ result: LinkResult) {
         guard let seq = panel.recordingSeq, result.seq >= seq else { return }
         answerTimer?.invalidate()
+        began.taken() // the app answered: it owns the began/ended pair
         var outcome = result.outcome
         if (outcome == .typed || outcome == .copiedOnly), !result.text.isEmpty {
             if let proxy {

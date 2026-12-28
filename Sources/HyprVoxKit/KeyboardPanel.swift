@@ -52,6 +52,23 @@ public struct KeyboardPanel: Equatable, Sendable {
         return age >= 0 && age < autoStartWindow
     }
 
+    /// The keyboard's own began signal (posted at the mic tap so HyprMux stops speaking first) must be
+    /// matched by an ended when the app never takes that start: the app then posts neither, and
+    /// HyprMux would keep its own listening off. Once the app takes the start, its ended covers it.
+    public struct BeganSignal: Equatable, Sendable {
+        public private(set) var open = false
+        public init() {}
+        /// The keyboard posted began.
+        public mutating func posted() { open = true }
+        /// The app took the start: its own began/ended pair covers ours.
+        public mutating func taken() { open = false }
+        /// The dictation was dropped (no answer, start failed, cancel): true = post ended now.
+        public mutating func dropped() -> Bool {
+            defer { open = false }
+            return open
+        }
+    }
+
     /// How long the app has to take a start or a stop (it writes recordingSeq in the shared state).
     public static let answerTimeout: TimeInterval = 2.5
 
