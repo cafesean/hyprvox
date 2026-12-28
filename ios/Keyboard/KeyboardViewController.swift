@@ -164,15 +164,23 @@ final class KeyboardModel: ObservableObject {
                 // switches straight back to it after starting the session.
                 AppGroup.defaults.set(Date(), forKey: SharedKey.pendingDictationAt)
                 let answered = HostAnswer()
-                let token = DarwinNotifier.shared.observe(HostReturn.hyprmux) { answered.app = "hyprmux" }
-                DictationSignal.post(HostReturn.query)
-                DispatchQueue.main.asyncAfter(deadline: .now() + HostReturn.waitSeconds) { [weak self] in
-                    DarwinNotifier.shared.remove(token)
+                var token: DarwinNotifier.Token?
+                // Opens HyprVox once: on HyprMux's answer, or after the wait with no return app.
+                let open: @MainActor () -> Void = { [weak self] in
+                    guard !answered.opened else { return }
+                    answered.opened = true
+                    if let token { DarwinNotifier.shared.remove(token) }
                     let url = KeyboardLinkClient.startSessionURL(returnTo: answered.app)
                     if self?.controller?.openApp(url) != true {
                         self?.show("Open HyprVox and turn on the listening session")
                     }
                 }
+                token = DarwinNotifier.shared.observe(HostReturn.hyprmux) {
+                    answered.app = "hyprmux"
+                    DispatchQueue.main.async { MainActor.assumeIsolated { open() } }
+                }
+                DictationSignal.post(HostReturn.query)
+                DispatchQueue.main.asyncAfter(deadline: .now() + HostReturn.waitSeconds) { MainActor.assumeIsolated { open() } }
             case .start(let mode):
                 levels = []
                 showsHistory = false
@@ -357,4 +365,5 @@ final class KeyboardModel: ObservableObject {
 /// The host query's answer, written by the Darwin callback (main run loop) and read after the wait on main.
 private final class HostAnswer: @unchecked Sendable {
     var app: String?
+    var opened = false
 }

@@ -8,9 +8,10 @@ import Foundation
 public enum HostReturn {
     public static let query = "com.hyprvox.host.query"
     public static let hyprmux = "com.hyprvox.host.hyprmux"
-    /// How long the keyboard waits for an answer before it opens HyprVox without a return (one Darwin round trip on the
-    /// same device is a few ms; LIMITS row "HyprVox host query wait").
-    public static let waitSeconds: TimeInterval = 0.25
+    /// The longest the keyboard waits for an answer before it opens HyprVox without a return. It opens at once on the
+    /// first answer, so this only bounds the no-answer case. A Darwin round trip is a few ms, but HyprMux answers on its
+    /// main run loop, which can be busy past 0.25 s (HyprMux lane 2026-12-28); LIMITS row "HyprVox host query wait".
+    public static let waitSeconds: TimeInterval = 1.0
 
     /// The back link of an app that answered; nil for any other name (never an arbitrary URL from the query string).
     public static func backURL(_ app: String) -> URL? {
