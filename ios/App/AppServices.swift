@@ -149,7 +149,8 @@ final class AppServices: ObservableObject {
             .first()
             .sink { [weak self] _ in self?.hideGoBack() }
             .store(in: &cancellables)
-        Timer.scheduledTimer(withTimeInterval: 20, repeats: false) { [weak self, weak window] _ in
+        // 4 s, not 20: nobody should have to close it (owner 2026-12-28: "a modal I need to close").
+        Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self, weak window] _ in
             MainActor.assumeIsolated {
                 guard let self, let window, self.backWindow === window else { return }
                 self.hideGoBack()

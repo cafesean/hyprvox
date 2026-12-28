@@ -131,9 +131,10 @@ final class ListeningSession: ObservableObject {
         }
         if sinkID != nil { capture.open(format: audio.inputFormat) }
         testAudio?.begin { [weak self] level in self?.onLevel?(level) }
-        var next = state
+        var next = state.renewed()
         next.recordingSeq = seq
         write(next)
+        scheduleEnd()
     }
 
     /// Closes the dictation and returns its samples.

@@ -149,4 +149,23 @@ final class KeyboardPanelTests: XCTestCase {
         XCTAssertEqual(panel.status, "HyprVox did not send the text. Try again.")
         XCTAssertEqual(KeyboardPanel.resultTimeout(recordedSeconds: 60), 50)
     }
+
+    // Owner 2026-12-28: "full of friction": a new session each time, a second tap after coming back.
+
+    func testEachDictationRestartsTheSessionClock() {
+        let started = live // one hour, from t0
+        let later = t0.addingTimeInterval(50 * 60)
+        XCTAssertEqual(started.renewed(at: later).endsAt, later.addingTimeInterval(3600), "ends an hour after the last use")
+        XCTAssertEqual(started.renewed(at: t0).endsAt, started.endsAt, "never shortened")
+        let always = ListeningState(active: true, length: .always, startedAt: t0, endsAt: nil)
+        XCTAssertNil(always.renewed(at: later).endsAt)
+        XCTAssertEqual(ListeningState().renewed(at: later), ListeningState(), "an off session stays off")
+    }
+
+    func testAutoStartOnlySoonAfterTheMicTapOpenedTheApp() {
+        XCTAssertTrue(KeyboardPanel.shouldAutoStart(pendingAt: t0, now: t0.addingTimeInterval(8)))
+        XCTAssertFalse(KeyboardPanel.shouldAutoStart(pendingAt: t0, now: t0.addingTimeInterval(31)))
+        XCTAssertFalse(KeyboardPanel.shouldAutoStart(pendingAt: nil, now: t0))
+        XCTAssertFalse(KeyboardPanel.shouldAutoStart(pendingAt: t0, now: t0.addingTimeInterval(-1)))
+    }
 }

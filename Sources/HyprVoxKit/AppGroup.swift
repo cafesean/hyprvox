@@ -57,6 +57,9 @@ public enum SharedKey {
     public static let historyKeepDays = "historyKeepDays"
     /// Writer: the app (ListeningSession). JSON of ListeningState.
     public static let listeningState = "listeningState"
+    /// Writer: the keyboard. When a mic tap opened the app to start a session: the keyboard starts
+    /// listening by itself if it shows again soon after (KeyboardPanel.autoStartWindow).
+    public static let pendingDictationAt = "pendingDictationAt"
 }
 
 public struct KitError: LocalizedError, Equatable, Sendable {

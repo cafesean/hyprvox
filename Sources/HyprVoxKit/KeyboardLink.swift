@@ -170,6 +170,16 @@ public struct ListeningState: Codable, Equatable, Sendable {
         return minutes >= 60 && minutes % 60 == 0 ? "Session \(minutes / 60) h" : "Session \(minutes) min"
     }
 
+    /// Each dictation restarts the session's clock: a timed session ends its length after the last
+    /// use, not after it was turned on, so a session in use never runs out (owner 2026-12-28: a new
+    /// 15 minute session, a jump to the app and back, every time). "Always" has no end to move.
+    public func renewed(at now: Date = Date()) -> ListeningState {
+        guard active, let seconds = length.seconds, let endsAt else { return self }
+        var next = self
+        next.endsAt = max(endsAt, now.addingTimeInterval(seconds))
+        return next
+    }
+
     /// Active and not past its end (the app may have been killed without writing "ended").
     public func isLive(at now: Date = Date()) -> Bool {
         guard active else { return false }

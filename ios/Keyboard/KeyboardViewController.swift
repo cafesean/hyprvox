@@ -96,6 +96,7 @@ final class KeyboardModel: ObservableObject {
     private var answerTimer: Timer?
     /// The last dictation seq the app took (seen as recordingSeq in the shared state, or its levels).
     private var takenSeq: Int?
+    private var hostActive: NSObjectProtocol?
 
     init(controller: KeyboardViewController) {
         self.controller = controller
@@ -111,6 +112,14 @@ final class KeyboardModel: ObservableObject {
         link.onHistory {
             DispatchQueue.main.async { [weak self] in self?.reloadHistory() }
         }
+        // Swiping back to the host app does not call viewWillAppear on a keyboard that was already
+        // showing; the host becoming active does reach the extension.
+        hostActive = NotificationCenter.default.addObserver(forName: .NSExtensionHostDidBecomeActive, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.reloadState()
+                self?.autoStartIfPending()
+            }
+        }
     }
 
     var fullAccess: Bool { controller?.hasFullAccess ?? false }
@@ -119,6 +128,7 @@ final class KeyboardModel: ObservableObject {
     func appeared() {
         reloadState()
         reloadHistory()
+        autoStartIfPending()
         clock?.invalidate()
         clock = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.reloadState() }
@@ -152,6 +162,7 @@ final class KeyboardModel: ObservableObject {
             case .openAppToStartSession:
                 // Auto-return: ask which app this keyboard types in; HyprMux answers when in front, and HyprVox then
                 // switches straight back to it after starting the session.
+                AppGroup.defaults.set(Date(), forKey: SharedKey.pendingDictationAt)
                 let answered = HostAnswer()
                 let token = DarwinNotifier.shared.observe(HostReturn.hyprmux) { answered.app = "hyprmux" }
                 DictationSignal.post(HostReturn.query)
@@ -183,6 +194,23 @@ final class KeyboardModel: ObservableObject {
             show(error.localizedDescription)
             panel.refresh(state: state, fullAccess: fullAccess)
         }
+    }
+
+    /// Back from the app that a mic tap opened: start listening at once, no second tap.
+    private func autoStartIfPending() {
+        // Only a keyboard on screen uses the flag: an old instance whose view is gone (no controller,
+        // so no Full Access) also hears the host become active, and must not use it up.
+        guard let view = controller?.view, view.window != nil, fullAccess else { return }
+        let defaults = AppGroup.defaults
+        guard let pending = defaults.object(forKey: SharedKey.pendingDictationAt) as? Date else { return }
+        guard KeyboardPanel.shouldAutoStart(pendingAt: pending) else {
+            defaults.removeObject(forKey: SharedKey.pendingDictationAt) // too old: forget it
+            return
+        }
+        guard panel.phase == .ready else { return } // session not live yet: keep it for the next check
+        defaults.removeObject(forKey: SharedKey.pendingDictationAt)
+        NSLog("HyprVox keyboard: back from the app, listening at once")
+        run(.start(mode: .toggle))
     }
 
     // MARK: Answer watch

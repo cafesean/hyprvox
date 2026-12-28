@@ -205,6 +205,36 @@ final class KeyboardCompactTests: XCTestCase {
         log("AppGone: next mic tap opens HyprVox", opened, "app state \(app.state.rawValue)")
     }
 
+    /// Owner 2026-12-28 ("full of friction"): after a mic tap opens HyprVox to start the session,
+    /// the Go back card hides by itself and, back in the host app, the keyboard is already listening.
+    func test06_backFromAppListensAtOnce() {
+        startApp() // keeps the simulator's test audio (a URL relaunch would drop it)
+        let app = XCUIApplication(bundleIdentifier: "com.cafesean.hyprvox")
+        let session = app.switches["dict.session"]
+        if (session.value as? String) == "1" { session.switches.firstMatch.exists ? session.switches.firstMatch.tap() : session.tap(); sleep(1) }
+        log("Return: session turned off in the app", (session.value as? String) == "0", (session.value as? String) ?? "?")
+        let rem = openReminderField()
+        guard panelOrigin(rem) != nil, has("kb.mic") else { log("Return: keyboard panel shows", false); return }
+        log("Return: keyboard says no session", str("phase") == "noSession", str("phase"))
+        tap(rem, "kb.mic", wait: 1) // opens HyprVox, which starts a session
+        log("Return: mic tap opens HyprVox", app.wait(for: .runningForeground, timeout: 8), "app state \(app.state.rawValue)")
+        sleep(6)
+        let card = app.descendants(matching: .any)["app.goBack"].firstMatch
+        log("Return: no Go back card left to close 6 s after the app opened", !card.exists, "still there \(card.exists)")
+        rem.activate()
+        sleep(3)
+        print("Return: keyboard shown right after activate: \(panelOrigin(rem) != nil) (XCUITest activate can drop the field focus)")
+        if panelOrigin(rem) == nil {
+            // XCUITest's activate can leave the field without focus: tap back into the reminder text.
+            let focusable = rem.textViews.firstMatch.exists ? rem.textViews.firstMatch : rem.textFields.firstMatch
+            if focusable.exists { focusable.tap(); sleep(3) }
+            log("Return: keyboard shows after tapping the field", panelOrigin(rem) != nil, "")
+        }
+        snapState("return-after-back")
+        log("Return: keyboard listening at once, no second tap", bool("recording"), str("phase") + " / " + str("status"))
+        if bool("recording") { tap(rem, "kb.cancel", wait: 2) }
+    }
+
     // MARK: states + click-through
 
     func test01_compactKeyboard() {

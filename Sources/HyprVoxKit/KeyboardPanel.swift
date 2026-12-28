@@ -42,6 +42,16 @@ public struct KeyboardPanel: Equatable, Sendable {
 
     public init(phase: Phase = .ready) { self.phase = phase }
 
+    /// After a mic tap opened the app to start a session, the keyboard starts listening by itself
+    /// when it shows again within this time: the tap meant "dictate", so one tap is enough.
+    public static let autoStartWindow: TimeInterval = 30
+
+    public static func shouldAutoStart(pendingAt: Date?, now: Date = Date()) -> Bool {
+        guard let pendingAt else { return false }
+        let age = now.timeIntervalSince(pendingAt)
+        return age >= 0 && age < autoStartWindow
+    }
+
     /// How long the app has to take a start or a stop (it writes recordingSeq in the shared state).
     public static let answerTimeout: TimeInterval = 2.5
 
