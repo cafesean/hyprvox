@@ -32,8 +32,11 @@ NAME=HyprVox.app
 [[ -d "$TMP/app/$NAME" ]] || NAME=CallScribe.app
 codesign --verify --deep --strict "$TMP/app/$NAME"
 
-# The running app: executable HyprVox (0.6+) or CallScribe (before).
-running() { pgrep -x HyprVox >/dev/null || pgrep -x CallScribe >/dev/null; }
+# The running Mac app: executable HyprVox (0.6+) or CallScribe (before), matched by its
+# /Applications path, so an iPhone simulator's HyprVox app is never counted or killed.
+NEW_RE='/Applications/HyprVox\.app/Contents/MacOS/'
+OLD_RE='/Applications/CallScribe\.app/Contents/MacOS/'
+running() { pgrep -f "$NEW_RE" >/dev/null || pgrep -f "$OLD_RE" >/dev/null; }
 
 # Never cut a call: wait while the app is recording (newest session has no end time).
 recording() {
@@ -58,8 +61,8 @@ if running; then
   osascript -e 'tell application id "io.github.cafesean.CallScribe" to quit' 2>/dev/null || true
 fi
 for _ in 1 2 3 4 5 6 7 8 9 10; do running || break; sleep 1; done
-pkill -x HyprVox 2>/dev/null || true
-pkill -x CallScribe 2>/dev/null || true
+pkill -f "$NEW_RE" 2>/dev/null || true
+pkill -f "$OLD_RE" 2>/dev/null || true
 
 # The app before the rename: move it to the Trash so the user can still get it back.
 if [[ "$NAME" == HyprVox.app && -d /Applications/CallScribe.app ]]; then

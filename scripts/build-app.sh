@@ -62,8 +62,8 @@ echo "built $APP"
 echo "zipped $ROOT/dist/HyprVox.zip and $ROOT/dist/CallScribe.zip"
 
 if [[ "${1:-}" == "--install" ]]; then
-  pkill -x HyprVox 2>/dev/null || true
-  pkill -x CallScribe 2>/dev/null || true
+  pkill -f '/Applications/HyprVox\.app/Contents/MacOS/' 2>/dev/null || true
+  pkill -f '/Applications/CallScribe\.app/Contents/MacOS/' 2>/dev/null || true
   if [[ -d /Applications/CallScribe.app ]]; then
     osascript -e 'tell application "Finder" to delete (POSIX file "/Applications/CallScribe.app" as alias)' >/dev/null
   fi
