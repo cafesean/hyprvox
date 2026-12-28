@@ -57,7 +57,12 @@ final class DictationService {
                 finish(LinkResult(seq: request.seq, text: "", outcome: .failed, seconds: 0, error: error.localizedDescription), save: false)
             }
         case .stop:
-            guard let seq = openSeq else { return }
+            guard let seq = openSeq else {
+                // No dictation open (the start was lost, or the app was relaunched): answer anyway,
+                // so the keyboard never waits for text that will not come.
+                finish(LinkResult(seq: request.seq, text: "", outcome: .failed, seconds: 0, error: "HyprVox was not recording. Tap the mic to try again."), save: false)
+                return
+            }
             openSeq = nil
             let samples = session.endDictation()
             Task { await self.transcribe(samples, seq: seq) }

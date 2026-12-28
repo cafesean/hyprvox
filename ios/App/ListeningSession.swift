@@ -70,13 +70,18 @@ final class ListeningSession: ObservableObject {
 
     /// Starts (or restarts with a new length) the session. Needs the app in front (iOS rule).
     func start(length: ListeningState.Length) throws {
-        if sinkID == nil {
+        // A session whose engine stopped under it (an interruption that never ended: a call, or
+        // another app took the audio) is restarted here too, or the keyboard's next tap opens the
+        // app, the session "starts" and the mic stays dead (flat wave, then a spinner).
+        if sinkID == nil || !audio.isRunning {
             do {
                 try audio.acquire(.session)
-                let capture = capture
-                sinkID = audio.addSink { [weak self] buffer in
-                    guard let level = capture.append(buffer) else { return }
-                    Task { @MainActor in self?.onLevel?(level) }
+                if sinkID == nil {
+                    let capture = capture
+                    sinkID = audio.addSink { [weak self] buffer in
+                        guard let level = capture.append(buffer) else { return }
+                        Task { @MainActor in self?.onLevel?(level) }
+                    }
                 }
             } catch {
                 // Simulator without a mic in the test lane: the test audio stands in for it.
@@ -117,6 +122,13 @@ final class ListeningSession: ObservableObject {
     func beginDictation(seq: Int) throws {
         guard isLive else { throw KitError("The listening session is not on") }
         if state.notetakerRecording { throw KitError("Notetaker is recording") }
+        if sinkID != nil, !audio.isRunning {
+            // The mic stopped under the session: try to get it back; from the background iOS
+            // refuses, and the keyboard gets that error instead of a flat wave.
+            do { try audio.acquire(.session) } catch {
+                throw KitError("The microphone stopped. Open HyprVox to start listening again.")
+            }
+        }
         if sinkID != nil { capture.open(format: audio.inputFormat) }
         testAudio?.begin { [weak self] level in self?.onLevel?(level) }
         var next = state

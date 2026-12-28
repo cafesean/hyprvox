@@ -189,14 +189,9 @@ final class AudioCoordinator {
         case .began:
             for handler in onInterruptionBegan { handler() }
         case .ended:
-            guard !owners.isEmpty else { return }
-            do {
-                try AVAudioSession.sharedInstance().setActive(true)
-                try startEngine()
-            } catch {
-                NSLog("CallScribe: resume after interruption failed: \(error.localizedDescription)")
-                lost()
-            }
+            // Fresh engine: the interrupted one can hold the old route's format (see acquire).
+            NSLog("CallScribe: interruption ended, restarting the mic")
+            restart(freshEngine: true)
         default:
             break
         }

@@ -110,4 +110,43 @@ final class KeyboardPanelTests: XCTestCase {
         XCTAssertEqual(ListeningState().sessionLabel(at: t0), "No session")
         XCTAssertEqual(live.minutesLeft(at: t0.addingTimeInterval(3599)), 1)
     }
+
+    // Sean 2026-12-28 "keeps on spinning": the app stopped answering (suspended or killed by iOS).
+
+    func testAppDidNotAnswerTreatsSessionAsOffUntilANewSession() {
+        var panel = KeyboardPanel(phase: .ready)
+        _ = panel.micDown(at: t0); panel.started(seq: 7)
+        panel.appDidNotAnswer(state: live, fullAccess: true, now: t0)
+        XCTAssertEqual(panel.phase, .noSession, "the shared state still says on, the app is gone")
+        XCTAssertNotNil(panel.message)
+        panel.refresh(state: live, fullAccess: true, now: t0)
+        XCTAssertEqual(panel.phase, .noSession, "same session: stays off")
+        XCTAssertEqual(panel.micDown(at: t0), .openAppToStartSession, "a mic tap opens the app")
+        var restarted = live
+        restarted.startedAt = t0.addingTimeInterval(30)
+        panel.refresh(state: restarted, fullAccess: true, now: t0.addingTimeInterval(31))
+        XCTAssertEqual(panel.phase, .ready, "the app wrote a new session")
+    }
+
+    func testCancelWhileTranscribingStopsWaiting() {
+        var panel = KeyboardPanel(phase: .ready)
+        _ = panel.micDown(at: t0); panel.started(seq: 5)
+        XCTAssertEqual(panel.micUp(at: t0.addingTimeInterval(2)), .stop)
+        XCTAssertTrue(panel.isTranscribing)
+        XCTAssertNil(panel.cancel(state: live, fullAccess: true, now: t0), "nothing to send: the recording already stopped")
+        XCTAssertEqual(panel.phase, .ready, "✕ never leaves the spinner up")
+        XCTAssertNil(panel.recordingSeq, "a late result is ignored")
+    }
+
+    func testResultTimeoutEndsTheSpinnerOnlyForItsSeq() {
+        var panel = KeyboardPanel(phase: .ready)
+        _ = panel.micDown(at: t0); panel.started(seq: 9)
+        _ = panel.micUp(at: t0.addingTimeInterval(2))
+        panel.resultTimedOut(seq: 8, state: live, fullAccess: true, now: t0)
+        XCTAssertEqual(panel.phase, .transcribing(seq: 9), "an older timer does nothing")
+        panel.resultTimedOut(seq: 9, state: live, fullAccess: true, now: t0)
+        XCTAssertEqual(panel.phase, .ready)
+        XCTAssertEqual(panel.status, "HyprVox did not send the text. Try again.")
+        XCTAssertEqual(KeyboardPanel.resultTimeout(recordedSeconds: 60), 50)
+    }
 }

@@ -33,10 +33,29 @@ public struct KeyboardPanel: Equatable, Sendable {
     public private(set) var phase: Phase
     /// Shown under the wave for a few seconds: "Nothing heard", an error, "Copied: ...".
     public var message: String?
+    /// The startedAt of a session the app stopped answering for (suspended or killed by iOS while
+    /// the shared state still says "on"). Until the app writes a new session, the keyboard treats
+    /// it as no session, so a mic tap opens the app instead of waiting for an answer that never comes.
+    private var silentSessionStart: Date?
     private var pressedAt: Date?
     private var pressStarted = false
 
     public init(phase: Phase = .ready) { self.phase = phase }
+
+    /// How long the app has to take a start or a stop (it writes recordingSeq in the shared state).
+    public static let answerTimeout: TimeInterval = 2.5
+
+    /// How long the app has to send the text after a stop: a base plus half the recorded length.
+    public static func resultTimeout(recordedSeconds: TimeInterval) -> TimeInterval {
+        20 + max(0, recordedSeconds) / 2
+    }
+
+    /// The resting phase, with a session the app stopped answering for counted as no session.
+    public func resting(state: ListeningState, fullAccess: Bool, now: Date = Date()) -> Phase {
+        let phase = Self.restingPhase(state: state, fullAccess: fullAccess, now: now)
+        if phase == .ready, let silent = silentSessionStart, state.startedAt == silent { return .noSession }
+        return phase
+    }
 
     /// The phase when nothing is being recorded, from the shared state.
     public static func restingPhase(state: ListeningState, fullAccess: Bool, now: Date = Date()) -> Phase {
@@ -63,12 +82,33 @@ public struct KeyboardPanel: Equatable, Sendable {
         case .listening, .transcribing:
             // The session ended under us (length reached, mic lost): the dictation is gone.
             if !state.isLive(at: now) && state.recordingSeq == nil, case .listening = phase {
-                phase = Self.restingPhase(state: state, fullAccess: fullAccess, now: now)
+                phase = resting(state: state, fullAccess: fullAccess, now: now)
                 message = "The listening session ended"
             }
         default:
-            phase = Self.restingPhase(state: state, fullAccess: fullAccess, now: now)
+            if let silent = silentSessionStart, state.startedAt != silent { silentSessionStart = nil }
+            phase = resting(state: state, fullAccess: fullAccess, now: now)
         }
+    }
+
+    public var isTranscribing: Bool {
+        if case .transcribing = phase { return true }
+        return false
+    }
+
+    /// The app did not take the start or the stop in time: it is suspended or gone, though the
+    /// shared state still says the session is on. Drop the dictation; the next mic tap opens the app.
+    public mutating func appDidNotAnswer(state: ListeningState, fullAccess: Bool, now: Date = Date()) {
+        silentSessionStart = state.startedAt ?? .distantPast
+        phase = resting(state: state, fullAccess: fullAccess, now: now)
+        message = "HyprVox stopped listening. Tap the mic to start it again."
+    }
+
+    /// No text came back for this stop in time: stop waiting (a late result is ignored).
+    public mutating func resultTimedOut(seq: Int, state: ListeningState, fullAccess: Bool, now: Date = Date()) {
+        guard case .transcribing(let open) = phase, open == seq else { return }
+        phase = resting(state: state, fullAccess: fullAccess, now: now)
+        message = "HyprVox did not send the text. Try again."
     }
 
     // MARK: Mic key
@@ -116,16 +156,20 @@ public struct KeyboardPanel: Equatable, Sendable {
         return .stop
     }
 
-    /// ✕: drop the recording.
+    /// ✕: drop the recording, or stop waiting for its text (never leaves the keyboard stuck).
     public mutating func cancel(state: ListeningState, fullAccess: Bool, now: Date = Date()) -> Action? {
+        if isTranscribing {
+            phase = resting(state: state, fullAccess: fullAccess, now: now)
+            return nil
+        }
         guard isRecording else { return nil }
-        phase = Self.restingPhase(state: state, fullAccess: fullAccess, now: now)
+        phase = resting(state: state, fullAccess: fullAccess, now: now)
         return .cancel
     }
 
     /// The text (or an error) for the open dictation arrived.
     public mutating func finished(_ result: LinkResult, state: ListeningState, fullAccess: Bool, now: Date = Date()) {
-        phase = Self.restingPhase(state: state, fullAccess: fullAccess, now: now)
+        phase = resting(state: state, fullAccess: fullAccess, now: now)
         switch result.outcome {
         case .typed, .copiedOnly: message = nil
         case .nothingHeard: message = "Nothing heard"

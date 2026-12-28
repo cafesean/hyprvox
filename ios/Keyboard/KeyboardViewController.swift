@@ -92,6 +92,10 @@ final class KeyboardModel: ObservableObject {
     private var state = ListeningState()
     private var clock: Timer?
     private var messageTimer: Timer?
+    /// Watches the open dictation: the app must take a start or stop in time, and send the text.
+    private var answerTimer: Timer?
+    /// The last dictation seq the app took (seen as recordingSeq in the shared state, or its levels).
+    private var takenSeq: Int?
 
     init(controller: KeyboardViewController) {
         self.controller = controller
@@ -126,7 +130,10 @@ final class KeyboardModel: ObservableObject {
     func micDown() { run(panel.micDown()) }
     func micUp() { run(panel.micUp()) }
     func done() { run(panel.done()) }
-    func cancel() { run(panel.cancel(state: state, fullAccess: fullAccess)) }
+    func cancel() {
+        if panel.isTranscribing { answerTimer?.invalidate(); levels = [] }
+        run(panel.cancel(state: state, fullAccess: fullAccess))
+    }
 
     func insert(_ entry: DictationEntry) {
         guard let proxy else { return }
@@ -161,9 +168,14 @@ final class KeyboardModel: ObservableObject {
                 let seq = try link.requestStart(mode: mode)
                 panel.started(seq: seq)
                 recordingSince = Date()
+                watchStart(seq: seq)
             case .stop:
+                let seq = panel.recordingSeq
+                let recorded = recordingSince.map { Date().timeIntervalSince($0) } ?? 0
                 try link.requestStop()
+                if let seq { watchStop(seq: seq, recorded: recorded) }
             case .cancel:
+                answerTimer?.invalidate()
                 try link.cancel()
                 levels = []
             }
@@ -173,15 +185,66 @@ final class KeyboardModel: ObservableObject {
         }
     }
 
+    // MARK: Answer watch
+
+    /// The app writes recordingSeq when it takes the start. A suspended or killed app never does,
+    /// though the shared state still says the session is on: without this the wave stays flat and
+    /// the stop spins forever (Sean 2026-12-28 "keeps on spinning").
+    private func watchStart(seq: Int) {
+        answerTimer?.invalidate()
+        answerTimer = Timer.scheduledTimer(withTimeInterval: KeyboardPanel.answerTimeout, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.panel.isRecording, self.panel.recordingSeq == seq else { return }
+                self.state = ListeningState.load()
+                if self.state.recordingSeq == seq { self.takenSeq = seq; return }
+                guard self.takenSeq != seq else { return }
+                try? self.link.cancel()
+                self.appDidNotAnswer()
+            }
+        }
+    }
+
+    /// After a stop the app clears recordingSeq at once, then sends the text when transcribed.
+    private func watchStop(seq: Int, recorded: TimeInterval) {
+        answerTimer?.invalidate()
+        answerTimer = Timer.scheduledTimer(withTimeInterval: KeyboardPanel.answerTimeout, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.panel.isTranscribing, self.panel.recordingSeq == seq else { return }
+                self.state = ListeningState.load()
+                // Still recording this seq (stop not taken), or the start was never taken at all.
+                if self.state.recordingSeq == seq || self.takenSeq != seq { return self.appDidNotAnswer() }
+                let rest = KeyboardPanel.resultTimeout(recordedSeconds: recorded) - KeyboardPanel.answerTimeout
+                self.answerTimer = Timer.scheduledTimer(withTimeInterval: rest, repeats: false) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        self.panel.resultTimedOut(seq: seq, state: self.state, fullAccess: self.fullAccess)
+                        self.levels = []
+                        if self.panel.message != nil { self.scheduleMessageClear() }
+                    }
+                }
+            }
+        }
+    }
+
+    private func appDidNotAnswer() {
+        NSLog("HyprVox keyboard: the app did not answer; treating the session as off")
+        panel.appDidNotAnswer(state: state, fullAccess: fullAccess)
+        levels = []
+        sessionLabel = "No session"
+        scheduleMessageClear()
+    }
+
     // MARK: Link
 
     private func received(levels: [Float]) {
         guard panel.isRecording else { return }
+        takenSeq = panel.recordingSeq
         self.levels = levels
     }
 
     private func received(_ result: LinkResult) {
         guard let seq = panel.recordingSeq, result.seq >= seq else { return }
+        answerTimer?.invalidate()
         var outcome = result.outcome
         if (outcome == .typed || outcome == .copiedOnly), !result.text.isEmpty {
             if let proxy {
@@ -206,8 +269,10 @@ final class KeyboardModel: ObservableObject {
 
     private func reloadState() {
         state = ListeningState.load()
+        if let seq = state.recordingSeq { takenSeq = seq }
         sessionLabel = state.sessionLabel()
         panel.refresh(state: state, fullAccess: fullAccess)
+        if panel.phase == .noSession { sessionLabel = "No session" }
         if panel.message != nil { scheduleMessageClear() }
     }
 
