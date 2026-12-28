@@ -7,7 +7,12 @@ enum Lifecycle {
     static func terminateOnSIGTERM() -> DispatchSourceSignal {
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-        source.setEventHandler { NSApp.terminate(nil) }
+        // Not terminate() straight from this handler: it runs as a block on the main dispatch
+        // queue, and the quit (terminateLater) waits for a main-actor task that needs that same
+        // queue, so pkill never ended the app (0.5.0, 0.6.0). From the run loop the queue is free.
+        source.setEventHandler {
+            RunLoop.main.perform(inModes: [.common]) { NSApp.terminate(nil) }
+        }
         source.resume()
         return source
     }
