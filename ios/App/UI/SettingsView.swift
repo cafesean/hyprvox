@@ -1,4 +1,4 @@
-import CallScribeKit
+import HyprVoxKit
 import SwiftUI
 
 /// The listening session length and the mic button mode (on Speech model, as in the approved frame).

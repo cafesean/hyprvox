@@ -1,6 +1,6 @@
 import AVFoundation
-import CallScribeEngine
-import CallScribeKit
+import HyprVoxEngine
+import HyprVoxKit
 import Foundation
 
 /// The listening session (IOS-03): the app holds the microphone (through AudioCoordinator:
@@ -86,7 +86,7 @@ final class ListeningSession: ObservableObject {
             } catch {
                 // Simulator without a mic in the test lane: the test audio stands in for it.
                 guard testAudio != nil else { throw error }
-                NSLog("CallScribe: no microphone, using the test audio")
+                NSLog("HyprVox: no microphone, using the test audio")
             }
         }
         let now = Date()
@@ -94,7 +94,7 @@ final class ListeningSession: ObservableObject {
         next.notetakerRecording = state.notetakerRecording
         write(next)
         scheduleEnd()
-        NSLog("CallScribe: listening session on (\(length.rawValue))")
+        NSLog("HyprVox: listening session on (\(length.rawValue))")
     }
 
     /// Ends the session: mic off (unless a note records), orange dot gone.
@@ -106,7 +106,7 @@ final class ListeningSession: ObservableObject {
         sinkID = nil
         audio.release(.session)
         write(ListeningState(length: state.length, notetakerRecording: state.notetakerRecording))
-        NSLog("CallScribe: listening session off")
+        NSLog("HyprVox: listening session off")
     }
 
     /// AudioCoordinator's Notetaker flag, shown by the keyboard.
@@ -167,7 +167,7 @@ final class ListeningSession: ObservableObject {
             }
             return
         }
-        NSLog("CallScribe: listening session reached its length")
+        NSLog("HyprVox: listening session reached its length")
         stop()
         onEnded?()
     }
@@ -241,10 +241,10 @@ final class TestAudio {
         guard let i = args.firstIndex(of: "-dictationTestAudio"), i + 1 < args.count else { return nil }
         let path = args[i + 1] == "bundled" ? Bundle.main.path(forResource: "selftest", ofType: "wav") : args[i + 1]
         guard let path, let samples = try? Audio16k.samples(of: URL(fileURLWithPath: path)) else {
-            NSLog("CallScribe: test audio not readable")
+            NSLog("HyprVox: test audio not readable")
             return nil
         }
-        NSLog("CallScribe: test audio on (\(samples.count) samples)")
+        NSLog("HyprVox: test audio on (\(samples.count) samples)")
         return TestAudio(samples: samples)
         #else
         return nil

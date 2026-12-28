@@ -1,8 +1,8 @@
-import CallScribeKit
+import HyprVoxKit
 import SwiftUI
 import UIKit
 
-/// The CallScribe keyboard (IOS-04): a dictation panel in place of letter keys. It never touches
+/// The HyprVox keyboard (IOS-04): a dictation panel in place of letter keys. It never touches
 /// the microphone or the model; it asks the app through the App Group link (IOS-05) and types the
 /// text it gets back with textDocumentProxy.insertText.
 final class KeyboardViewController: UIInputViewController {

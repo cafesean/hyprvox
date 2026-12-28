@@ -1,4 +1,4 @@
-import CallScribeKit
+import HyprVoxKit
 import SwiftUI
 
 /// The Notetaker tab (IOS-07): big record button, the recording card while recording, notes

@@ -1,4 +1,4 @@
-import CallScribeKit
+import HyprVoxKit
 import Combine
 import SwiftUI
 import UIKit
@@ -61,12 +61,13 @@ final class AppServices: ObservableObject {
         apply(session.state)
     }
 
-    /// callscribe://start-session (from the keyboard; callscribe://session/start also works):
+    /// hyprvox://start-session (from the keyboard; hyprvox://session/start also works; the old
+    /// callscribe:// scheme too, from builds before the rename):
     /// start the session and show "Go back to your app" over whatever screen is open.
     func handle(url: URL) {
-        guard url.scheme == "callscribe" else { return }
+        guard url.scheme == "hyprvox" || url.scheme == "callscribe" else { return }
         let route = ([url.host].compactMap { $0 } + url.pathComponents.filter { $0 != "/" }).joined(separator: "/")
-        NSLog("CallScribe: open url route \(route)")
+        NSLog("HyprVox: open url route \(route)")
         switch route {
         case "start-session", "session/start":
             start()
@@ -75,7 +76,7 @@ final class AppServices: ObservableObject {
                 guard await self.startSessionNow(length: self.sessionLength) else { return }
                 // Auto-return (Sean 2026-12-26): the keyboard's app answered the host query: switch back to it at once.
                 if let back {
-                    NSLog("CallScribe: auto-return to \(back.scheme ?? "?")")
+                    NSLog("HyprVox: auto-return to \(back.scheme ?? "?")")
                     UIApplication.shared.open(back) { ok in if !ok { Task { @MainActor in self.showGoBack() } } }
                 } else {
                     self.showGoBack()
@@ -142,7 +143,7 @@ final class AppServices: ObservableObject {
         window.rootViewController = host
         window.isHidden = false
         backWindow = window
-        NSLog("CallScribe: showing Go back to your app")
+        NSLog("HyprVox: showing Go back to your app")
         // Gone once the user leaves (they went back) or after a while.
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
             .first()

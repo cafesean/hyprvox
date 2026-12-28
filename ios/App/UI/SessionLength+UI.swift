@@ -1,4 +1,4 @@
-import CallScribeKit
+import HyprVoxKit
 import Foundation
 
 extension SessionLength {

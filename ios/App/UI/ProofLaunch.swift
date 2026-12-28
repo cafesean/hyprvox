@@ -1,5 +1,5 @@
-import CallScribeEngine
-import CallScribeKit
+import HyprVoxEngine
+import HyprVoxKit
 import Foundation
 
 /// Debug-only launch arguments that put a screen in a given state for simulator screenshots
@@ -16,8 +16,8 @@ import Foundation
 ///   -proofSession                                     start the listening session (saved length)
 ///   -proofKeyboardOut <path>                         the keyboard writes its state and element frames there (IOS-09 proof)
 ///   -proofSessionCycle <n>                            then turn it off and on n times (-proofCycleWait s apart, 2 by default)
-///   -proofOpenURL <url>                               handle that URL as if opened (callscribe://start-session shows
-///                                                     Go back; on a simulator with an older CallScribe install the
+///   -proofOpenURL <url>                               handle that URL as if opened (hyprvox://start-session shows
+///                                                     Go back; on a simulator with an older HyprVox install the
 ///                                                     scheme opens that app instead)
 enum ProofLaunch {
     #if DEBUG
@@ -70,7 +70,7 @@ enum ProofLaunch {
                 AppServices.shared.stopSession()
                 try? await Task.sleep(for: .seconds(1))
                 AppServices.shared.startSession(length: .saved)
-                NSLog("CallScribe: proof session cycle \(i) of \(n)")
+                NSLog("HyprVox: proof session cycle \(i) of \(n)")
             }
         }
         if let s = value("-proofOpenURL"), let url = URL(string: s) { AppServices.shared.handle(url: url) }

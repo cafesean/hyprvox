@@ -25,6 +25,7 @@
 			<string>com.cafesean.hyprvox</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>hyprvox</string>
 				<string>callscribe</string>
 			</array>
 		</dict>

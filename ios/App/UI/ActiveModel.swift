@@ -1,4 +1,4 @@
-import CallScribeKit
+import HyprVoxKit
 import Foundation
 
 /// The model file the next transcription uses: a file the user picked with "Use a model file…"

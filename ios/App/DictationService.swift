@@ -1,5 +1,5 @@
-import CallScribeEngine
-import CallScribeKit
+import HyprVoxEngine
+import HyprVoxKit
 import Foundation
 import UIKit
 
@@ -45,7 +45,7 @@ final class DictationService {
     }
 
     func handle(_ request: LinkRequest) {
-        NSLog("CallScribe: keyboard \(request.command.rawValue) seq \(request.seq)")
+        NSLog("HyprVox: keyboard \(request.command.rawValue) seq \(request.seq)")
         switch request.command {
         case .start:
             do {
@@ -95,7 +95,7 @@ final class DictationService {
         do {
             try await loadActiveModel()
             let text = try await engine.text(samples).trimmingCharacters(in: .whitespacesAndNewlines)
-            NSLog("CallScribe: dictation seq \(seq) done, \(text.count) characters")
+            NSLog("HyprVox: dictation seq \(seq) done, \(text.count) characters")
             finish(LinkResult(seq: seq, text: text, outcome: text.isEmpty ? .nothingHeard : .typed, seconds: seconds), save: true)
         } catch {
             finish(LinkResult(seq: seq, text: "", outcome: .failed, seconds: seconds, error: error.localizedDescription), save: true)
@@ -103,7 +103,7 @@ final class DictationService {
     }
 
     private func finish(_ result: LinkResult, save: Bool) {
-        do { try link.publish(result: result) } catch { NSLog("CallScribe: result publish failed: \(error.localizedDescription)") }
+        do { try link.publish(result: result) } catch { NSLog("HyprVox: result publish failed: \(error.localizedDescription)") }
         guard save else { return }
         let entry = DictationEntry(date: result.date, text: result.text, seconds: result.seconds, outcome: result.outcome)
         guard result.outcome == .typed else { return self.save(entry) }
@@ -119,7 +119,7 @@ final class DictationService {
         guard var entry = pending.removeValue(forKey: seq)?.entry else { return }
         UIPasteboard.general.string = entry.text
         entry.outcome = .copiedOnly
-        NSLog("CallScribe: keyboard did not type seq \(seq), copied instead")
+        NSLog("HyprVox: keyboard did not type seq \(seq), copied instead")
         save(entry)
     }
 
@@ -128,7 +128,7 @@ final class DictationService {
             try history.append(entry)
             link.publishHistoryChanged()
         } catch {
-            NSLog("CallScribe: history append failed: \(error.localizedDescription)") // never the text
+            NSLog("HyprVox: history append failed: \(error.localizedDescription)") // never the text
         }
     }
 

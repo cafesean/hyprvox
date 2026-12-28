@@ -304,12 +304,12 @@ final class ParityFramesTests: XCTestCase {
     }
 
     func test08_goBack() {
-        // callscribe:// opens an older CallScribe install on this simulator, so the route runs in-app.
-        let app = launch(["-proofTab", "dictation", "-proofOpenURL", "callscribe://start-session"] + kbAdded)
+        // hyprvox:// opens an older HyprVox install on this simulator, so the route runs in-app.
+        let app = launch(["-proofTab", "dictation", "-proofOpenURL", "hyprvox://start-session"] + kbAdded)
         _ = app.switches["dict.session"].waitForExistence(timeout: 10)
         let card = app.descendants(matching: .any)["app.goBack"].firstMatch
         let shown = card.waitForExistence(timeout: 8)
-        log("Go back card shows after callscribe://start-session (route run in-app)", shown)
+        log("Go back card shows after hyprvox://start-session (route run in-app)", shown)
         if shown {
             capture(app, "go-back-card", settle: 1)
             let closeSeparate = app.buttons["Close"].firstMatch.exists

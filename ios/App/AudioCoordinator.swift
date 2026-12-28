@@ -1,6 +1,6 @@
 import AVFoundation
-import CallScribeEngine
-import CallScribeKit
+import HyprVoxEngine
+import HyprVoxKit
 import Foundation
 
 /// The single owner of AVAudioSession and of the one AVAudioEngine input tap. The listening
@@ -56,7 +56,7 @@ final class AudioCoordinator {
             let changed = note.object as AnyObject?
             MainActor.assumeIsolated {
                 guard let self, changed === self.engine else { return }
-                NSLog("CallScribe: audio configuration changed, restarting the mic")
+                NSLog("HyprVox: audio configuration changed, restarting the mic")
                 self.restart(freshEngine: true)
             }
         })
@@ -155,7 +155,7 @@ final class AudioCoordinator {
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         let route = AVAudioSession.sharedInstance().currentRoute.inputs.map { "\($0.portType.rawValue)" }.joined(separator: ",")
-        NSLog("CallScribe: mic start, input \(route.isEmpty ? "none" : route), \(Int(format.sampleRate)) Hz \(format.channelCount) ch, hardware \(Int(input.inputFormat(forBus: 0).sampleRate)) Hz")
+        NSLog("HyprVox: mic start, input \(route.isEmpty ? "none" : route), \(Int(format.sampleRate)) Hz \(format.channelCount) ch, hardware \(Int(input.inputFormat(forBus: 0).sampleRate)) Hz")
         guard format.sampleRate > 0, format.channelCount > 0 else { throw KitError("No microphone input") }
         // installTap raises (uncatchable) when the tap format does not match the hardware input.
         let hardware = input.inputFormat(forBus: 0)
@@ -179,7 +179,7 @@ final class AudioCoordinator {
             if freshEngine { engine = AVAudioEngine() }
             try startEngine()
         } catch {
-            NSLog("CallScribe: audio restart failed: \(error.localizedDescription)")
+            NSLog("HyprVox: audio restart failed: \(error.localizedDescription)")
             lost()
         }
     }
@@ -190,7 +190,7 @@ final class AudioCoordinator {
             for handler in onInterruptionBegan { handler() }
         case .ended:
             // Fresh engine: the interrupted one can hold the old route's format (see acquire).
-            NSLog("CallScribe: interruption ended, restarting the mic")
+            NSLog("HyprVox: interruption ended, restarting the mic")
             restart(freshEngine: true)
         default:
             break

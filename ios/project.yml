@@ -1,6 +1,6 @@
 # XcodeGen spec for the iPhone app and its keyboard (p2-ios-dictation, IOS-01).
-# Generate: cd ios && xcodegen generate   (CallScribe.xcodeproj is not kept in git)
-name: CallScribe
+# Generate: cd ios && xcodegen generate   (HyprVox.xcodeproj is not kept in git)
+name: HyprVox
 options:
   bundleIdPrefix: com.cafesean
   deploymentTarget:
@@ -12,29 +12,29 @@ settings:
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "9"
+    CURRENT_PROJECT_VERSION: "10"
     TARGETED_DEVICE_FAMILY: "1"
 packages:
-  CallScribePackage:
+  HyprVoxPackage:
     path: ..
 targets:
-  CallScribe:
+  HyprVox:
     type: application
     platform: iOS
     sources:
       - path: App
-      - path: ../Tests/CallScribeKitTests/Resources/selftest.wav
+      - path: ../Tests/HyprVoxKitTests/Resources/selftest.wav
         buildPhase: resources
     dependencies:
-      - package: CallScribePackage
-        product: CallScribeKit
+      - package: HyprVoxPackage
+        product: HyprVoxKit
       # The engine links (and embeds) CTranscribe.framework; the keyboard never links it.
-      - package: CallScribePackage
-        product: CallScribeEngine
-      - target: CallScribe Keyboard
+      - package: HyprVoxPackage
+        product: HyprVoxEngine
+      - target: HyprVox Keyboard
         embed: true
     entitlements:
-      path: App/CallScribe.entitlements
+      path: App/HyprVox.entitlements
       properties:
         com.apple.security.application-groups:
           - group.com.cafesean.hyprvox
@@ -53,21 +53,21 @@ targets:
         NSMicrophoneUsageDescription: HyprVox listens only while a dictation is open and turns your speech into text on this iPhone. Nothing is sent anywhere.
         CFBundleURLTypes:
           - CFBundleURLName: com.cafesean.hyprvox
-            CFBundleURLSchemes: [callscribe]
+            CFBundleURLSchemes: [hyprvox, callscribe] # callscribe: links from builds before the rename
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cafesean.hyprvox
-        PRODUCT_NAME: CallScribe
+        PRODUCT_NAME: HyprVox
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-  CallScribe Keyboard:
+  HyprVox Keyboard:
     type: app-extension
     platform: iOS
     sources:
       - path: Keyboard
     dependencies:
-      - package: CallScribePackage
-        product: CallScribeKit
+      - package: HyprVoxPackage
+        product: HyprVoxKit
     entitlements:
       path: Keyboard/Keyboard.entitlements
       properties:
@@ -91,60 +91,60 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cafesean.hyprvox.keyboard
-        PRODUCT_NAME: CallScribe Keyboard
+        PRODUCT_NAME: HyprVox Keyboard
         TARGETED_DEVICE_FAMILY: "1"
   # The Kit tests on the iPhone simulator (the same files swift test runs on the Mac).
-  CallScribeKitTests:
+  HyprVoxKitTests:
     type: bundle.unit-test
     platform: iOS
     sources:
-      - path: ../Tests/CallScribeKitTests
+      - path: ../Tests/HyprVoxKitTests
         excludes: [Resources]
-      - path: ../Tests/CallScribeKitTests/Resources/selftest.wav
+      - path: ../Tests/HyprVoxKitTests/Resources/selftest.wav
         buildPhase: resources
     dependencies:
-      - target: CallScribe
-      - package: CallScribePackage
-        product: CallScribeKit
-      - package: CallScribePackage
-        product: CallScribeEngine
+      - target: HyprVox
+      - package: HyprVoxPackage
+        product: HyprVoxKit
+      - package: HyprVoxPackage
+        product: HyprVoxEngine
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cafesean.hyprvox.tests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_HOST: $(BUILT_PRODUCTS_DIR)/CallScribe.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/CallScribe
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/HyprVox.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/HyprVox
         BUNDLE_LOADER: $(TEST_HOST)
   # UI proof: element frames per state and the click-through (pixel proof, IOS-09).
-  CallScribeUITests:
+  HyprVoxUITests:
     type: bundle.ui-testing
     platform: iOS
     sources:
       - path: UITests
     dependencies:
-      - target: CallScribe
+      - target: HyprVox
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cafesean.hyprvox.uitests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_TARGET_NAME: CallScribe
+        TEST_TARGET_NAME: HyprVox
 schemes:
-  CallScribeUITests:
+  HyprVoxUITests:
     build:
       targets:
-        CallScribe: all
-        CallScribe Keyboard: all
-        CallScribeUITests: [test]
+        HyprVox: all
+        HyprVox Keyboard: all
+        HyprVoxUITests: [test]
     run:
       config: Debug
     test:
       config: Debug
-      targets: [CallScribeUITests]
-  CallScribe:
+      targets: [HyprVoxUITests]
+  HyprVox:
     build:
       targets:
-        CallScribe: all
-        CallScribe Keyboard: all
+        HyprVox: all
+        HyprVox Keyboard: all
     run:
       config: Debug
     test:
-      targets: [CallScribeKitTests]
+      targets: [HyprVoxKitTests]

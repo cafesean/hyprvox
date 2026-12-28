@@ -1,12 +1,12 @@
-import CallScribeEngine
-import CallScribeKit
+import HyprVoxEngine
+import HyprVoxKit
 import Foundation
 
 /// Hidden debug launch argument (IOS-01 proof):
 ///   -selftest [<wav>] [-model <gguf>]
 /// Transcribes the WAV (default: the bundled say-generated selftest.wav) with the model (default:
 /// the default catalog model in Documents or in the App Group Models folder), prints one line
-/// "CallScribe selftest: <text>" and exits.
+/// "HyprVox selftest: <text>" and exits.
 enum SelfTest {
     static var requested: Bool { CommandLine.arguments.contains("-selftest") }
 
@@ -42,8 +42,8 @@ enum SelfTest {
     }
 
     private static func report(_ line: String, code: Int32) -> Never {
-        print("CallScribe selftest: \(line)")
-        NSLog("CallScribe selftest: %@", line)
+        print("HyprVox selftest: \(line)")
+        NSLog("HyprVox selftest: %@", line)
         fflush(stdout)
         exit(code)
     }

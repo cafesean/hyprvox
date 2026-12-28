@@ -1,6 +1,6 @@
 import AVFoundation
-import CallScribeEngine
-import CallScribeKit
+import HyprVoxEngine
+import HyprVoxKit
 import Foundation
 
 /// The Notetaker (IOS-07): records the phone mic through AudioCoordinator (keeps going with the

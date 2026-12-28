@@ -1,5 +1,5 @@
-import CallScribeEngine
-import CallScribeKit
+import HyprVoxEngine
+import HyprVoxKit
 import Foundation
 
 /// State behind Settings > Speech model (IOS-02): downloads with progress (sha256 checked by

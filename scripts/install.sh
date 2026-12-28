@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Installs the latest HyprVox (formerly CallScribe) release from GitHub into /Applications.
+# Installs the latest HyprVox release from GitHub into /Applications.
 #
-#   curl -fsSL https://raw.githubusercontent.com/cafesean/callscribe/main/scripts/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/cafesean/hyprvox/main/scripts/install.sh | bash
 #
 # Downloads the release zip and its .sha256, checks the checksum, replaces
-# /Applications/HyprVox.app and starts it. An old /Applications/CallScribe.app is quit and moved
-# to the Trash (never deleted outright).
+# /Applications/HyprVox.app and starts it. The app's old name was CallScribe: an old
+# /Applications/CallScribe.app is quit and moved to the Trash (never deleted outright).
 set -euo pipefail
 
-REPO="cafesean/callscribe"
-TAG="${CALLSCRIBE_VERSION:-latest}"
+REPO="cafesean/hyprvox"
+TAG="${HYPRVOX_VERSION:-${CALLSCRIBE_VERSION:-latest}}"
 if [[ "$TAG" == "latest" ]]; then
   BASE="https://github.com/$REPO/releases/latest/download"
 else
@@ -32,27 +32,33 @@ NAME=HyprVox.app
 [[ -d "$TMP/app/$NAME" ]] || NAME=CallScribe.app
 codesign --verify --deep --strict "$TMP/app/$NAME"
 
+# The running app: executable HyprVox (0.6+) or CallScribe (before).
+running() { pgrep -x HyprVox >/dev/null || pgrep -x CallScribe >/dev/null; }
+
 # Never cut a call: wait while the app is recording (newest session has no end time).
-# The executable is still called CallScribe, and recordings stay in the CallScribe folder.
 recording() {
-  local dir="$HOME/Library/Application Support/CallScribe/Recordings"
-  local last
-  pgrep -x CallScribe >/dev/null || return 1
-  last="$(ls -td "$dir"/*/ 2>/dev/null | head -1)"
-  [[ -n "$last" && -f "$last/session.json" ]] || return 1
-  ! grep -q '"ended"' "$last/session.json"
+  local dir last
+  running || return 1
+  for dir in "$HOME/Library/Application Support/HyprVox/Recordings" "$HOME/Library/Application Support/CallScribe/Recordings"; do
+    last="$(ls -td "$dir"/*/ 2>/dev/null | head -1)"
+    [[ -n "$last" && -f "$last/session.json" ]] || continue
+    ! grep -q '"ended"' "$last/session.json" && return 0
+    return 1
+  done
+  return 1
 }
 if recording; then
   echo "HyprVox is recording a call; installing when it stops (Ctrl-C to cancel)"
   while recording; do sleep 10; done
 fi
 
-# Quit politely so any open files are closed, then make sure it is gone. The bundle id is the
-# same for CallScribe.app and HyprVox.app.
-if pgrep -x CallScribe >/dev/null; then
+# Quit politely so any open files are closed, then make sure it is gone. The bundle id kept its
+# old name (it holds the macOS permissions and settings), so it is the same for every version.
+if running; then
   osascript -e 'tell application id "io.github.cafesean.CallScribe" to quit' 2>/dev/null || true
 fi
-for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -x CallScribe >/dev/null || break; sleep 1; done
+for _ in 1 2 3 4 5 6 7 8 9 10; do running || break; sleep 1; done
+pkill -x HyprVox 2>/dev/null || true
 pkill -x CallScribe 2>/dev/null || true
 
 # The app before the rename: move it to the Trash so the user can still get it back.

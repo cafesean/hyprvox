@@ -1,4 +1,4 @@
-# CallScribe stories
+# HyprVox stories
 
 Status: `todo`, `built` (code in main), `proven` (proof recorded).
 

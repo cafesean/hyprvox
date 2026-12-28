@@ -28,8 +28,8 @@ directly. HyprVox uses that.
   starts, and each segment keeps its start time.
 - Local transcription with Parakeet Unified English 0.6B (GGUF, Q8_0, 731 MB), the model
   [Handy](https://github.com/cjpais/Handy) uses. If Handy has already downloaded it, that copy is
-  reused; otherwise it is downloaded once into `~/Library/Application Support/CallScribe/Models`.
-- Output per call in `~/Library/Application Support/CallScribe/Recordings/<stamp>-<app>/`:
+  reused; otherwise it is downloaded once into `~/Library/Application Support/HyprVox/Models`.
+- Output per call in `~/Library/Application Support/HyprVox/Recordings/<stamp>-<app>/`:
   `call.m4a` (the other side), `mic-N.m4a` (you), `session.json`, `transcript.md`.
 - Optional notes folder (for example an Obsidian vault): a note with YAML frontmatter, a file
   name template, tags and extra frontmatter lines, all set in Settings.
@@ -45,19 +45,19 @@ directly. HyprVox uses that.
 
 ```sh
 # Prebuilt (Apple silicon, macOS 14.4+):
-curl -fsSL https://raw.githubusercontent.com/cafesean/callscribe/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/cafesean/hyprvox/main/scripts/install.sh | bash
 
 # Or build from source:
-git clone https://github.com/cafesean/callscribe.git
-cd callscribe
+git clone https://github.com/cafesean/hyprvox.git
+cd hyprvox
 scripts/build-app.sh --install
 open /Applications/HyprVox.app
 ```
 
 `build-app.sh` downloads the transcribe.cpp xcframework into `Vendor/` (sha256 checked,
-`scripts/fetch-transcribe.sh`), builds with SwiftPM, assembles `dist/HyprVox.app` (and the release zips `dist/HyprVox.zip` and `dist/CallScribe.zip`), copies SwiftPM resource
+`scripts/fetch-transcribe.sh`), builds with SwiftPM, assembles `dist/HyprVox.app` (and the release zips `dist/HyprVox.zip` and `dist/HyprVox.zip`), copies SwiftPM resource
 bundles, and signs it. Sign with a stable identity so macOS keeps the permissions across
-rebuilds: set `CALLSCRIBE_SIGN_IDENTITY` to a codesigning identity name or SHA-1, or let the
+rebuilds: set `HYPRVOX_SIGN_IDENTITY` to a codesigning identity name or SHA-1, or let the
 script pick the first "Apple Development" identity in your keychain. An ad hoc signature works
 but macOS asks for permissions again after every build.
 
@@ -122,8 +122,10 @@ Settings has four tabs: Dictation, Calls, Notes and Model.
 | How the shortcut works | Hold to talk | or Press to start / stop |
 | Start after / stop after | 3 s / 20 s | auto-record timing |
 
-Settings are plain user defaults, so they can be scripted. The bundle id, the defaults domain and
-the `CallScribe` folders in Application Support keep their names from before the rename:
+Settings are plain user defaults, so they can be scripted. The bundle id and the defaults domain
+keep their names from before the rename (they hold the macOS permissions and the settings). The
+Application Support folder moves from `CallScribe` to `HyprVox` on the first launch after the
+rename; a `CallScribe` link to it stays for old paths:
 
 ```sh
 defaults write io.github.cafesean.CallScribe notesFolder "$HOME/Notes"
@@ -133,7 +135,7 @@ defaults write io.github.cafesean.CallScribe noteFrontmatter 'type: meeting'
 ## Command line
 
 ```sh
-APP=/Applications/HyprVox.app/Contents/MacOS/CallScribe   # the executable keeps its old name
+APP=/Applications/HyprVox.app/Contents/MacOS/HyprVox
 $APP --list                     # audio process objects and their input/output state
 open -W --stdout /dev/stdout -a HyprVox --args --test 10   # 10 s global tap + mic, then transcribe
 $APP --transcribe <folder>      # transcribe a recording folder again

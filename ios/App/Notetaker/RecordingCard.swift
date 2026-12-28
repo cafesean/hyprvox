@@ -1,4 +1,4 @@
-import CallScribeKit
+import HyprVoxKit
 import SwiftUI
 
 /// The voice wave: one bar per level, newest on the right. Mocked shape (notetaker-and-models.html .wave,
