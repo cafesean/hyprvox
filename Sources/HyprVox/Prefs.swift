@@ -55,7 +55,8 @@ enum Prefs {
             Key.autoRecord: true,
             Key.startAfterSeconds: 3.0,
             Key.stopAfterSeconds: 20.0,
-            DictationKey.enabled: false, // dictation stays off until turned on in Settings
+            // On from the first launch (switch sweep RSW-10, 2026-12-29): the toggle stays in Settings.
+            DictationKey.enabled: true,
             DictationKey.historyDays: HistoryKeep.defaultDays,
         ])
     }
