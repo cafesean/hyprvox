@@ -146,6 +146,7 @@ final class KeyboardCompactTests: XCTestCase {
 
     private func str(_ key: String) -> String { (kbState()[key] as? String) ?? "" }
     private func bool(_ key: String) -> Bool { (kbState()[key] as? Bool) ?? false }
+    private func int(_ key: String) -> Int { (kbState()[key] as? Int) ?? -1 }
 
     private func openReminderField() -> XCUIApplication {
         let rem = XCUIApplication(bundleIdentifier: "com.apple.reminders")
@@ -266,22 +267,25 @@ final class KeyboardCompactTests: XCTestCase {
         point(rem, "kb.delete")?.press(forDuration: 1.5); sleep(1)
         log("Delete: hold repeats", fieldText(rem).count < len0 - 3, "-> \(fieldText(rem).count)")
 
-        // mic tap, recording state, ✓ types
+        // mic tap, recording state, ✓ types and sends
         let t0 = fieldText(rem)
+        let sends0 = int("sends")
         tap(rem, "kb.mic", wait: 3)
         log("Mic tap: starts recording (Stop and type)", bool("recording") && str("micLabel") == "Stop and type", str("phase"))
         log("Recording: ✕ and ✓ replace History and delete", has("kb.cancel") && has("kb.done") && !has("kb.history") && !has("kb.delete"))
-        log("Recording: status Tap ✓ to type", str("status") == "Tap ✓ to type", str("status"))
+        log("Recording: status Stop types · ✓ sends", str("status") == "Stop types · ✓ sends", str("status"))
         capture(rem, "kb-recording", settle: 1); snapState("kb-recording")
         tap(rem, "kb.done", wait: 6)
         let t1 = fieldText(rem)
         log("✓: stops and types the text", t1.count > t0.count && !bool("recording"), String(t1.suffix(60)))
+        log("✓: asks the host app to send", int("sends") == sends0 + 1, "\(sends0) -> \(int("sends"))")
 
         // mic tap twice types
         tap(rem, "kb.mic", wait: 2)
         tap(rem, "kb.mic", wait: 6)
         let t2 = fieldText(rem)
         log("Mic tap again: stops and types", t2.count > t1.count && !bool("recording"), "\(t1.count) -> \(t2.count)")
+        log("Red stop: types only, no send", int("sends") == sends0 + 1, "sends \(int("sends"))")
 
         // ✕ drops
         tap(rem, "kb.mic", wait: 2)
@@ -293,6 +297,7 @@ final class KeyboardCompactTests: XCTestCase {
         point(rem, "kb.mic")?.press(forDuration: 2.5); sleep(6)
         let t4 = fieldText(rem)
         log("Mic hold: types on release", t4.count > t3.count && !bool("recording"), "\(t3.count) -> \(t4.count)")
+        log("Hold release: types only, no send", int("sends") == sends0 + 1, "sends \(int("sends"))")
 
         // system globe switches away and back
         let next = rem.buttons["Next keyboard"].firstMatch

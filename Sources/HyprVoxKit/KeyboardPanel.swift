@@ -3,8 +3,10 @@ import Foundation
 /// The keyboard panel's state and its mic gestures (IOS-04), kept free of UIKit so it is tested
 /// on the Mac. The keyboard view renders `phase` and runs the returned actions.
 ///
-/// Mic key: a short tap starts a dictation that stays open (tap mode: tap the mic or ✓ to type,
-/// ✕ to drop it); holding it past `holdThreshold` is hold-to-talk (release types).
+/// Mic key: a short tap starts a dictation that stays open (tap mode: tap the red stop to type the
+/// text into the field, ✓ to type it and send, ✕ to drop it); holding it past `holdThreshold` is
+/// hold-to-talk (release types). Only ✓ sends (Sean 2026-12-29: the red stop "should just show the
+/// transcribed text in the message text box ... the blue square checkbox, maybe that's where it auto-sends").
 public struct KeyboardPanel: Equatable, Sendable {
     public enum Phase: Equatable, Sendable {
         /// Session on, ready to record.
@@ -39,6 +41,9 @@ public struct KeyboardPanel: Equatable, Sendable {
     private var silentSessionStart: Date?
     private var pressedAt: Date?
     private var pressStarted = false
+    /// The open stop was ✓: after typing the text, ask the host app to send it (HyprMux sends its
+    /// composer on `DictationSignal.send`). A red stop or a hold release only types.
+    public private(set) var sendsText = false
 
     public init(phase: Phase = .ready) { self.phase = phase }
 
@@ -175,6 +180,7 @@ public struct KeyboardPanel: Equatable, Sendable {
 
     /// The link answered a start with its seq.
     public mutating func started(seq: Int) {
+        sendsText = false
         phase = .listening(seq: seq, holding: pressedAt != nil)
     }
 
@@ -188,14 +194,16 @@ public struct KeyboardPanel: Equatable, Sendable {
             phase = .listening(seq: seq, holding: false)
             return nil
         }
-        // Released after holding, or a second tap: type it.
+        // Released after holding, or a second tap (the red stop): type it, never send.
+        sendsText = false
         phase = .transcribing(seq: seq)
         return .stop
     }
 
-    /// ✓: stop and type.
+    /// ✓: stop, type and send.
     public mutating func done() -> Action? {
         guard case .listening(let seq, _) = phase else { return nil }
+        sendsText = true
         phase = .transcribing(seq: seq)
         return .stop
     }
@@ -239,7 +247,7 @@ public struct KeyboardPanel: Equatable, Sendable {
     /// session label. A message ("Nothing heard", an error) shows here while not recording.
     public var status: String {
         switch phase {
-        case .listening(_, let holding): return holding ? "Release to type" : "Tap ✓ to type"
+        case .listening(_, let holding): return holding ? "Release to type" : "Stop types · ✓ sends"
         case .transcribing: return "Typing…"
         default: break
         }

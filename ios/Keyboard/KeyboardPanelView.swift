@@ -99,7 +99,7 @@ struct KeyboardPanelView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             if recording {
-                key(id: "kb.done", label: "Type it", width: Metrics.smallKey, fill: Palette.blue, action: model.done) {
+                key(id: "kb.done", label: "Send", width: Metrics.smallKey, fill: Palette.blue, action: model.done) {
                     Image(systemName: "checkmark").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
                 }
             } else {

@@ -85,6 +85,8 @@ final class KeyboardModel: ObservableObject {
     /// Debug proof: element frames in the panel (see ProofFrames).
     var proofFrames: [String: CGRect] = [:] { didSet { writeProof() } }
     private var proofPending = false
+    /// Sends asked of the host app (`DictationSignal.send`), for the simulator proof.
+    private var sendsPosted = 0
 
     private weak var controller: KeyboardViewController?
     private let link = KeyboardLinkClient()
@@ -340,8 +342,9 @@ final class KeyboardModel: ObservableObject {
             if let proxy {
                 proxy.insertText(Self.spaced(result.text, after: proxy.documentContextBeforeInput))
                 outcome = .typed
-                // One step instead of two: HyprMux sends its composer on this (other apps ignore it).
-                DictationSignal.post(DictationSignal.send)
+                // ✓ only: HyprMux sends its composer on this (other apps ignore it). The red stop
+                // leaves the text in the field (Sean 2026-12-29).
+                if panel.sendsText { DictationSignal.post(DictationSignal.send); sendsPosted += 1 }
             } else {
                 UIPasteboard.general.string = result.text
                 outcome = .copiedOnly
@@ -404,7 +407,7 @@ final class KeyboardModel: ObservableObject {
                 "status": self.panel.status, "session": self.sessionLabel, "showsHistory": self.showsHistory,
                 "showsGlobe": self.showsGlobe, "recent": self.recent.count, "levels": self.levels.count,
                 "viewHeight": Double(view?.bounds.height ?? 0), "viewInWindow": [Double(origin.x), Double(origin.y)],
-                "frames": frames, "at": Date().timeIntervalSince1970,
+                "frames": frames, "sends": self.sendsPosted, "at": Date().timeIntervalSince1970,
             ]
             if let data = try? JSONSerialization.data(withJSONObject: body, options: [.prettyPrinted, .sortedKeys]) {
                 try? data.write(to: URL(fileURLWithPath: path))

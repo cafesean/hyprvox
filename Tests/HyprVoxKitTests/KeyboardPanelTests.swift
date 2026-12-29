@@ -41,6 +41,27 @@ final class KeyboardPanelTests: XCTestCase {
         XCTAssertNil(other.cancel(state: live, fullAccess: true))
     }
 
+    /// Sean 2026-12-29: the red stop types into the field and does not send; ✓ types and sends.
+    func testOnlyDoneSends() {
+        var tap = KeyboardPanel(phase: .ready)
+        _ = tap.micDown(at: t0); tap.started(seq: 1); _ = tap.micUp(at: t0.addingTimeInterval(0.1))
+        _ = tap.micDown(at: t0.addingTimeInterval(2))
+        XCTAssertEqual(tap.micUp(at: t0.addingTimeInterval(2.1)), .stop)
+        XCTAssertFalse(tap.sendsText, "red stop: text into the box, no send")
+
+        var hold = KeyboardPanel(phase: .ready)
+        _ = hold.micDown(at: t0); hold.started(seq: 2)
+        XCTAssertEqual(hold.micUp(at: t0.addingTimeInterval(2)), .stop)
+        XCTAssertFalse(hold.sendsText, "hold release types only")
+
+        var check = KeyboardPanel(phase: .ready)
+        _ = check.micDown(at: t0); check.started(seq: 3); _ = check.micUp(at: t0.addingTimeInterval(0.1))
+        XCTAssertEqual(check.done(), .stop)
+        XCTAssertTrue(check.sendsText, "✓ sends")
+        _ = check.micDown(at: t0.addingTimeInterval(5)); check.started(seq: 4)
+        XCTAssertFalse(check.sendsText, "a new dictation starts without send")
+    }
+
     func testNoSessionTapOpensTheApp() {
         var panel = KeyboardPanel(phase: KeyboardPanel.restingPhase(state: ListeningState(), fullAccess: true))
         XCTAssertEqual(panel.phase, .noSession)
@@ -67,9 +88,9 @@ final class KeyboardPanelTests: XCTestCase {
         _ = panel.micDown(at: t0); panel.started(seq: 9)
         XCTAssertEqual(panel.status, "Release to type", "held")
         _ = panel.micUp(at: t0.addingTimeInterval(0.1))
-        XCTAssertEqual(panel.status, "Tap ✓ to type", "tap mode")
+        XCTAssertEqual(panel.status, "Stop types · ✓ sends", "tap mode")
         panel.message = "Nothing heard"
-        XCTAssertEqual(panel.status, "Tap ✓ to type", "a message never hides the recording hint")
+        XCTAssertEqual(panel.status, "Stop types · ✓ sends", "a message never hides the recording hint")
         XCTAssertEqual(KeyboardPanel(phase: .noSession).status, "Tap the mic to start")
         XCTAssertEqual(KeyboardPanel(phase: .needsFullAccess).status, "Allow Full Access in Settings")
         var idle = KeyboardPanel(phase: .ready)
