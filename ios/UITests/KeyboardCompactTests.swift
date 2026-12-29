@@ -198,11 +198,11 @@ final class KeyboardCompactTests: XCTestCase {
         guard panelOrigin(rem) != nil, has("kb.mic") else { log("AppGone: keyboard panel shows", false); return }
         sleep(2)
         snapState("appgone-before-tap")
-        log("AppGone: keyboard shows No session before any tap", str("phase") == "noSession" && str("session") == "No session", str("phase") + " / " + str("session") + " / " + str("status"))
+        log("AppGone: no jump before a tap: a missed session query leaves the keyboard ready", str("phase") == "ready", str("phase") + " / " + str("session") + " / " + str("status"))
         log("AppGone: no failure message before any tap", !str("status").contains("stopped listening"), str("status"))
         tap(rem, "kb.mic", wait: 0)
-        let opened = app.wait(for: .runningForeground, timeout: 4)
-        log("AppGone: the first mic tap opens HyprVox", opened, "app state \(app.state.rawValue)")
+        let opened = app.wait(for: .runningForeground, timeout: 8)
+        log("AppGone: the first mic tap opens HyprVox (after the start was not taken)", opened, "app state \(app.state.rawValue)")
     }
 
     /// Owner 2026-12-28 ("full of friction"): after a mic tap opens HyprVox to start the session,

@@ -149,35 +149,28 @@ final class KeyboardPanelTests: XCTestCase {
         XCTAssertEqual(panel.phase, .ready, "the app wrote a new session")
     }
 
-    // k354: the keyboard asks the app when it shows; no answer = the app is gone, the first tap opens it.
+    // k354 + Sean 2026-12-29 22:0x: only a start the app missed opens the app, at once and with no
+    // message; a missed answer to the keyboard's show-time query changes nothing (pane switches).
 
-    func testAppSilentMakesTheFirstTapOpenTheApp() {
+    func testStartNotTakenOpensTheAppOnce() {
         var panel = KeyboardPanel(phase: .ready)
-        panel.appSilent(state: live, fullAccess: true, now: t0)
-        XCTAssertEqual(panel.phase, .noSession, "no answer to the query: the session is gone")
-        XCTAssertNil(panel.message, "nothing failed for the user yet: no message")
+        _ = panel.micDown(at: t0); panel.started(seq: 3)
+        XCTAssertEqual(panel.startNotTaken(state: live, fullAccess: true, now: t0), .openAppToStartSession)
+        XCTAssertEqual(panel.phase, .noSession, "the app is gone though the shared state says on")
+        XCTAssertNil(panel.message, "no 'tap again' message: the app opens by itself")
+        XCTAssertNil(panel.startNotTaken(state: live, fullAccess: true, now: t0), "nothing open: no second open")
         panel.refresh(state: live, fullAccess: true, now: t0)
         XCTAssertEqual(panel.phase, .noSession, "same session: stays off")
-        XCTAssertEqual(panel.micDown(at: t0), .openAppToStartSession, "the first tap opens the app, no dead wait")
         var restarted = live
         restarted.startedAt = t0.addingTimeInterval(30)
         panel.refresh(state: restarted, fullAccess: true, now: t0.addingTimeInterval(31))
         XCTAssertEqual(panel.phase, .ready, "the app wrote a new session")
     }
 
-    func testLateAnswerUndoesAppSilent() {
+    func testReadyKeyboardStartsEvenIfTheAppAnsweredNothingYet() {
         var panel = KeyboardPanel(phase: .ready)
-        panel.appSilent(state: live, fullAccess: true, now: t0)
-        panel.appAnswered(state: live, fullAccess: true, now: t0)
-        XCTAssertEqual(panel.phase, .ready, "the app answered late: its session counts")
-        XCTAssertEqual(panel.micDown(at: t0), .start(mode: .hold))
-    }
-
-    func testAppSilentNeverTouchesAnOpenDictation() {
-        var panel = KeyboardPanel(phase: .ready)
-        _ = panel.micDown(at: t0); panel.started(seq: 3)
-        panel.appSilent(state: live, fullAccess: true, now: t0)
-        XCTAssertEqual(panel.phase, .listening(seq: 3, holding: true), "the answer watch owns an open dictation")
+        panel.refresh(state: live, fullAccess: true, now: t0)
+        XCTAssertEqual(panel.micDown(at: t0), .start(mode: .hold), "the tap's start asks the app; no jump first")
     }
 
     func testRenewedOnQueryMovesTheEnd() {

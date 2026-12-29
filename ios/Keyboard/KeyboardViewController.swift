@@ -236,10 +236,10 @@ final class KeyboardModel: ObservableObject {
 
     // MARK: Session probe
 
-    /// A live session keeps the app running (its mic), so it answers a session query at once. No
-    /// answer within the wait: iOS killed or suspended it while the shared state still says "on"
-    /// (k354: every tap then waited 2.5 s, said "stopped listening" and needed a second tap that
-    /// opened the app). The first tap now opens the app straight away. A late answer undoes it.
+    /// The query renews the session clock in the app, and its answer refreshes the session label.
+    /// A missing answer changes nothing: a pane switch in HyprMux shows the keyboard again, and a
+    /// busy app can miss the wait while its session is fine (Sean 2026-12-29 22:0x: every such
+    /// miss made the next tap open HyprVox). The mic tap's own start decides (startNotTaken).
     private func probeSession() {
         guard let view = controller?.view, view.window != nil, fullAccess, panel.phase == .ready else { return }
         probeID += 1
@@ -263,9 +263,7 @@ final class KeyboardModel: ObservableObject {
                 guard let self, self.probeID == id, !answer.opened else { return }
                 self.state = ListeningState.load()
                 guard self.state.isLive(), self.state.startedAt == startedAt else { return }
-                NSLog("HyprVox keyboard: no answer to the session query; the first tap opens the app")
-                self.panel.appSilent(state: self.state, fullAccess: self.fullAccess)
-                if self.panel.phase == .noSession { self.sessionLabel = "No session" }
+                NSLog("HyprVox keyboard: no answer to the session query; the mic tap decides")
             }
         }
     }
@@ -284,7 +282,11 @@ final class KeyboardModel: ObservableObject {
                 if self.state.recordingSeq == seq { self.takenSeq = seq; return }
                 guard self.takenSeq != seq else { return }
                 try? self.link.cancel()
-                self.appDidNotAnswer()
+                NSLog("HyprVox keyboard: the app did not take the start; opening it to start a session")
+                self.endUntakenBegan()
+                self.levels = []
+                self.sessionLabel = "No session"
+                self.run(self.panel.startNotTaken(state: self.state, fullAccess: self.fullAccess))
             }
         }
     }

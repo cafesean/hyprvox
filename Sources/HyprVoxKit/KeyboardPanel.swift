@@ -136,14 +136,17 @@ public struct KeyboardPanel: Equatable, Sendable {
         message = "HyprVox stopped listening. Tap the mic to start it again."
     }
 
-    /// The app did not answer the session query the keyboard sends when it shows. A live session
-    /// keeps the app running (its mic), so the app is gone or suspended: the first mic tap then opens
-    /// it at once, instead of a dead wait for an answer and a second tap. No message: nothing failed
-    /// for the user yet.
-    public mutating func appSilent(state: ListeningState, fullAccess: Bool, now: Date = Date()) {
-        guard phase == .ready else { return }
+    /// The app did not take a mic tap's start in time: it is gone or suspended, though the shared
+    /// state still says the session is on. Open the app now to start a session, with no message and
+    /// no second tap (k354). Only a start the app missed decides this, never a missed answer to the
+    /// query the keyboard sends when it shows: a pane switch in HyprMux shows the keyboard again,
+    /// and a busy app can answer that late while its session is fine (Sean 2026-12-29 22:0x).
+    public mutating func startNotTaken(state: ListeningState, fullAccess: Bool, now: Date = Date()) -> Action? {
+        guard isRecording else { return nil }
         silentSessionStart = state.startedAt ?? .distantPast
         phase = resting(state: state, fullAccess: fullAccess, now: now)
+        message = nil
+        return phase == .noSession ? .openAppToStartSession : nil
     }
 
     /// The app answered the session query after all (late): its session counts again.
