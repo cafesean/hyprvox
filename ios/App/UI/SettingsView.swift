@@ -4,12 +4,12 @@ import SwiftUI
 /// The listening session length and the mic button mode (on Speech model, as in the approved frame).
 struct DictationSettingsRows: View {
     @ObservedObject private var services = AppServices.shared
-    @AppStorage("sessionLength", store: AppGroup.defaults) private var lengthRaw = SessionLength.fifteenMinutes.rawValue
+    @AppStorage("sessionLength", store: AppGroup.defaults) private var lengthRaw = SessionLength.standard.rawValue
     @AppStorage(ActiveModel.dictationModeKey, store: AppGroup.defaults) private var modeRaw = DictationMode.toggle.rawValue
 
     var body: some View {
         Picker("Listening session", selection: Binding(
-            get: { SessionLength(rawValue: lengthRaw) ?? .fifteenMinutes },
+            get: { SessionLength(rawValue: lengthRaw) ?? .standard },
             set: { next in
                 lengthRaw = next.rawValue
                 if services.sessionOn { services.startSession(length: next) }

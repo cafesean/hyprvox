@@ -16,6 +16,11 @@ final class AppServices: ObservableObject {
         var id: String { rawValue }
         var title: String { listening.title }
 
+        /// Until one is picked. 1 hour, not 15 minutes (k354): every session that runs out costs a
+        /// jump to the app and back, which iOS requires to turn the mic on (Wispr Flow answers the
+        /// same jump with 1 hour or "never" sessions). Each use restarts the clock.
+        static let standard: SessionLength = .oneHour
+
         var listening: ListeningState.Length {
             switch self {
             case .fiveMinutes: return .fiveMinutes
@@ -27,6 +32,8 @@ final class AppServices: ObservableObject {
     }
 
     static let sessionLengthKey = "sessionLength"
+    /// Set once the saved length was checked against the build 15 default (see init).
+    static let lengthDefaultCheckedKey = "sessionLengthDefault1h"
 
     @Published private(set) var sessionOn = false
     /// nil while off or when the session runs until stopped.
@@ -46,7 +53,15 @@ final class AppServices: ObservableObject {
 
     private init(defaults: UserDefaults = AppGroup.defaults) {
         self.defaults = defaults
-        sessionLength = defaults.string(forKey: Self.sessionLengthKey).flatMap(SessionLength.init(rawValue:)) ?? .fifteenMinutes
+        // Builds before 15 saved "15 minutes" at every start, picked or not: forget that value once,
+        // so the 1 hour default reaches people who never picked a length.
+        if !defaults.bool(forKey: Self.lengthDefaultCheckedKey) {
+            if defaults.string(forKey: Self.sessionLengthKey) == SessionLength.fifteenMinutes.rawValue {
+                defaults.removeObject(forKey: Self.sessionLengthKey)
+            }
+            defaults.set(true, forKey: Self.lengthDefaultCheckedKey)
+        }
+        sessionLength = defaults.string(forKey: Self.sessionLengthKey).flatMap(SessionLength.init(rawValue:)) ?? .standard
     }
 
     /// Once, from the App's init: the keyboard link, the model preload, the session state.
@@ -101,7 +116,7 @@ final class AppServices: ObservableObject {
 
     @discardableResult
     private func startSessionNow(length: SessionLength) async -> Bool {
-        defaults.set(length.rawValue, forKey: Self.sessionLengthKey)
+        // Only the Settings picker saves a length; a start never does (a saved default would stick).
         sessionLength = length
         guard await ListeningSession.requestMicrophone() else {
             sessionError = "Microphone access is off. Turn it on in Settings > HyprVox > Microphone."

@@ -98,6 +98,9 @@ final class KeyboardModel: ObservableObject {
     private var takenSeq: Int? { didSet { if takenSeq != nil, takenSeq == panel.recordingSeq { began.taken() } } }
     private var began = KeyboardPanel.BeganSignal()
     private var hostActive: NSObjectProtocol?
+    /// Session probe: the app's answer (sessionOn) to the query sent when the keyboard shows.
+    private var probeToken: DarwinNotifier.Token?
+    private var probeID = 0
 
     init(controller: KeyboardViewController) {
         self.controller = controller
@@ -119,6 +122,7 @@ final class KeyboardModel: ObservableObject {
             MainActor.assumeIsolated {
                 self?.reloadState()
                 self?.autoStartIfPending()
+                self?.probeSession()
             }
         }
     }
@@ -130,6 +134,7 @@ final class KeyboardModel: ObservableObject {
         reloadState()
         reloadHistory()
         autoStartIfPending()
+        probeSession()
         clock?.invalidate()
         clock = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.reloadState() }
@@ -225,6 +230,42 @@ final class KeyboardModel: ObservableObject {
         defaults.removeObject(forKey: SharedKey.pendingDictationAt)
         NSLog("HyprVox keyboard: back from the app, listening at once")
         run(.start(mode: .toggle))
+    }
+
+    // MARK: Session probe
+
+    /// A live session keeps the app running (its mic), so it answers a session query at once. No
+    /// answer within the wait: iOS killed or suspended it while the shared state still says "on"
+    /// (k354: every tap then waited 2.5 s, said "stopped listening" and needed a second tap that
+    /// opened the app). The first tap now opens the app straight away. A late answer undoes it.
+    private func probeSession() {
+        guard let view = controller?.view, view.window != nil, fullAccess, panel.phase == .ready else { return }
+        probeID += 1
+        let id = probeID
+        let startedAt = state.startedAt
+        let answer = HostAnswer()
+        if let probeToken { DarwinNotifier.shared.remove(probeToken) }
+        let answered: @MainActor () -> Void = { [weak self] in
+            answer.opened = true
+            guard let self else { return }
+            self.state = ListeningState.load()
+            self.panel.appAnswered(state: self.state, fullAccess: self.fullAccess)
+            if self.panel.phase == .ready { self.sessionLabel = self.state.sessionLabel() }
+        }
+        probeToken = DarwinNotifier.shared.observe(DictationSignal.sessionOn) {
+            DispatchQueue.main.async { MainActor.assumeIsolated { answered() } }
+        }
+        DictationSignal.post(DictationSignal.sessionQuery)
+        DispatchQueue.main.asyncAfter(deadline: .now() + HostReturn.waitSeconds) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.probeID == id, !answer.opened else { return }
+                self.state = ListeningState.load()
+                guard self.state.isLive(), self.state.startedAt == startedAt else { return }
+                NSLog("HyprVox keyboard: no answer to the session query; the first tap opens the app")
+                self.panel.appSilent(state: self.state, fullAccess: self.fullAccess)
+                if self.panel.phase == .noSession { self.sessionLabel = "No session" }
+            }
+        }
     }
 
     // MARK: Answer watch

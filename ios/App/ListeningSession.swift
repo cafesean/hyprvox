@@ -46,10 +46,14 @@ final class ListeningSession: ObservableObject {
         audio.onInterruptionBegan.append { [weak self] in
             if self?.isRecording == true { self?.cancelDictation() }
         }
-        // HyprMux asks (on launch / foreground) whether a session is on: answer with the current state.
+        // HyprMux (on launch / foreground) and the keyboard (when it shows) ask whether a session is
+        // on: answer with the current state. The ask means someone is about to use it, so a timed
+        // session's clock restarts too (k354: fewer sessions run out between uses).
         sessionQueryToken = DarwinNotifier.shared.observe(DictationSignal.sessionQuery) {
             Task { @MainActor in
-                DictationSignal.post(ListeningSession.shared.state.active ? DictationSignal.sessionOn : DictationSignal.sessionOff)
+                let session = ListeningSession.shared
+                session.renew()
+                DictationSignal.post(session.state.active ? DictationSignal.sessionOn : DictationSignal.sessionOff)
             }
         }
         audio.onLost.append { [weak self] in
@@ -114,6 +118,16 @@ final class ListeningSession: ObservableObject {
         var next = state
         next.notetakerRecording = on
         write(next)
+    }
+
+    /// Restarts a live timed session's clock (someone asked for it). Nothing while a dictation is open:
+    /// beginDictation renews it then.
+    func renew() {
+        guard isLive, !isRecording else { return }
+        let next = state.renewed()
+        guard next != state else { return }
+        write(next)
+        scheduleEnd()
     }
 
     // MARK: Dictation

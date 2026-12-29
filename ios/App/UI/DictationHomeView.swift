@@ -8,10 +8,10 @@ import UIKit
 struct DictationHomeView: View {
     @ObservedObject private var services = AppServices.shared
     @StateObject private var history = HistoryModel()
-    @AppStorage("sessionLength", store: AppGroup.defaults) private var lengthRaw = SessionLength.fifteenMinutes.rawValue
+    @AppStorage("sessionLength", store: AppGroup.defaults) private var lengthRaw = SessionLength.standard.rawValue
     @State private var copied: UUID?
 
-    private var length: SessionLength { SessionLength(rawValue: lengthRaw) ?? .fifteenMinutes }
+    private var length: SessionLength { SessionLength(rawValue: lengthRaw) ?? .standard }
 
     var body: some View {
         NavigationStack {

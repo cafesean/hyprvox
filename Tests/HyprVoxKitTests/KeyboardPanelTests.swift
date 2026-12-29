@@ -128,6 +128,43 @@ final class KeyboardPanelTests: XCTestCase {
         XCTAssertEqual(panel.phase, .ready, "the app wrote a new session")
     }
 
+    // k354: the keyboard asks the app when it shows; no answer = the app is gone, the first tap opens it.
+
+    func testAppSilentMakesTheFirstTapOpenTheApp() {
+        var panel = KeyboardPanel(phase: .ready)
+        panel.appSilent(state: live, fullAccess: true, now: t0)
+        XCTAssertEqual(panel.phase, .noSession, "no answer to the query: the session is gone")
+        XCTAssertNil(panel.message, "nothing failed for the user yet: no message")
+        panel.refresh(state: live, fullAccess: true, now: t0)
+        XCTAssertEqual(panel.phase, .noSession, "same session: stays off")
+        XCTAssertEqual(panel.micDown(at: t0), .openAppToStartSession, "the first tap opens the app, no dead wait")
+        var restarted = live
+        restarted.startedAt = t0.addingTimeInterval(30)
+        panel.refresh(state: restarted, fullAccess: true, now: t0.addingTimeInterval(31))
+        XCTAssertEqual(panel.phase, .ready, "the app wrote a new session")
+    }
+
+    func testLateAnswerUndoesAppSilent() {
+        var panel = KeyboardPanel(phase: .ready)
+        panel.appSilent(state: live, fullAccess: true, now: t0)
+        panel.appAnswered(state: live, fullAccess: true, now: t0)
+        XCTAssertEqual(panel.phase, .ready, "the app answered late: its session counts")
+        XCTAssertEqual(panel.micDown(at: t0), .start(mode: .hold))
+    }
+
+    func testAppSilentNeverTouchesAnOpenDictation() {
+        var panel = KeyboardPanel(phase: .ready)
+        _ = panel.micDown(at: t0); panel.started(seq: 3)
+        panel.appSilent(state: live, fullAccess: true, now: t0)
+        XCTAssertEqual(panel.phase, .listening(seq: 3, holding: true), "the answer watch owns an open dictation")
+    }
+
+    func testRenewedOnQueryMovesTheEnd() {
+        let later = t0.addingTimeInterval(50 * 60)
+        XCTAssertEqual(live.renewed(at: later).endsAt, later.addingTimeInterval(3600))
+        XCTAssertEqual(ListeningState(active: true, length: .always, startedAt: t0).renewed(at: later).endsAt, nil)
+    }
+
     func testCancelWhileTranscribingStopsWaiting() {
         var panel = KeyboardPanel(phase: .ready)
         _ = panel.micDown(at: t0); panel.started(seq: 5)

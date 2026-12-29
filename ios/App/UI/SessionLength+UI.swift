@@ -11,9 +11,9 @@ extension SessionLength {
         }
     }
 
-    /// The length saved in the shared defaults ("sessionLength"), 15 minutes until one is picked.
+    /// The length saved in the shared defaults ("sessionLength"), 1 hour until one is picked.
     static var saved: SessionLength {
-        SessionLength(rawValue: AppGroup.defaults.string(forKey: "sessionLength") ?? "") ?? .fifteenMinutes
+        SessionLength(rawValue: AppGroup.defaults.string(forKey: "sessionLength") ?? "") ?? .standard
     }
 }
 

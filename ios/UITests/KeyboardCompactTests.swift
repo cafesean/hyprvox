@@ -184,25 +184,24 @@ final class KeyboardCompactTests: XCTestCase {
 
     // MARK: app gone (Sean 2026-12-28 "keeps on spinning")
 
-    /// The session is on in the shared state but the app is gone (iOS suspended or killed it):
-    /// the mic tap must not leave a flat wave and an endless spinner. Within the answer timeout the
-    /// keyboard says HyprVox stopped listening; the next tap opens the app, which starts a new session.
-    func test05_appGoneKeyboardRecovers() {
+    /// The session is on in the shared state but the app is gone (iOS suspended or killed it).
+    /// k354: the keyboard asks the app when it shows; no answer within a second, so it shows No
+    /// session by itself and the FIRST mic tap opens the app (before: a 2.5 s dead wait, "stopped
+    /// listening", then a second tap). The answer watch for an app that dies mid-dictation stays
+    /// covered by KeyboardPanelTests.
+    func test05_appGoneFirstTapOpensApp() {
         startApp()
         let app = XCUIApplication(bundleIdentifier: "com.cafesean.hyprvox")
         app.terminate() // the shared state still says the session is on
         let rem = openReminderField()
         guard panelOrigin(rem) != nil, has("kb.mic") else { log("AppGone: keyboard panel shows", false); return }
-        log("AppGone: stale state shows Ready", str("status") == "Tap or hold", str("status") + " " + str("session"))
-        tap(rem, "kb.mic", wait: 4)
-        snapState("appgone-after-tap")
-        log("AppGone: no endless recording (not recording 4 s after the tap)", !bool("recording"), str("phase"))
-        log("AppGone: says HyprVox stopped listening", str("status").contains("stopped listening"), str("status"))
-        log("AppGone: phase noSession", str("phase") == "noSession", str("phase"))
-        log("AppGone: session label No session", str("session") == "No session", str("session"))
-        tap(rem, "kb.mic", wait: 1)
-        let opened = app.wait(for: .runningForeground, timeout: 8)
-        log("AppGone: next mic tap opens HyprVox", opened, "app state \(app.state.rawValue)")
+        sleep(2)
+        snapState("appgone-before-tap")
+        log("AppGone: keyboard shows No session before any tap", str("phase") == "noSession" && str("session") == "No session", str("phase") + " / " + str("session") + " / " + str("status"))
+        log("AppGone: no failure message before any tap", !str("status").contains("stopped listening"), str("status"))
+        tap(rem, "kb.mic", wait: 0)
+        let opened = app.wait(for: .runningForeground, timeout: 4)
+        log("AppGone: the first mic tap opens HyprVox", opened, "app state \(app.state.rawValue)")
     }
 
     /// Owner 2026-12-28 ("full of friction"): after a mic tap opens HyprVox to start the session,
