@@ -369,6 +369,9 @@ final class KeyboardModel: ObservableObject {
         if let seq = state.recordingSeq { takenSeq = seq }
         sessionLabel = state.sessionLabel()
         panel.refresh(state: state, fullAccess: fullAccess)
+        // A take picked up from the app (this keyboard did not start it): the clock starts at the pick-up.
+        if panel.adopted, recordingSince == nil { recordingSince = Date() }
+        if !panel.isRecording, !panel.isTranscribing { recordingSince = nil }
         if panel.phase == .noSession { sessionLabel = "No session" }
         if panel.message != nil { scheduleMessageClear() }
     }

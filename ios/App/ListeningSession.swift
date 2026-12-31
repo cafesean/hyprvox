@@ -25,6 +25,9 @@ final class ListeningSession: ObservableObject {
     var onLevel: ((Float) -> Void)?
     /// Called when the session ends by itself (length reached, mic lost).
     var onEnded: (() -> Void)?
+    /// A session that ends (mic lost, turned off) while a take is open hands its samples here, so what was
+    /// said is still turned into text (Sean 2026-12-31: nothing he said is ever lost).
+    var onTakeCut: (([Float]) -> Void)?
 
     private let audio = AudioCoordinator.shared
     private let capture = CaptureBuffer()
@@ -43,8 +46,11 @@ final class ListeningSession: ObservableObject {
             saved.save(to: defaults)
         }
         state = saved
+        // An interruption (HyprMux speaking, a call, Siri) pauses the take, it never drops it: the samples so far
+        // stay in the buffer and the mic adds to them again when the interruption ends (Sean 2026-12-31: only his
+        // stop tap ends a take). If the mic does not come back, stop() hands the take over (onTakeCut).
         audio.onInterruptionBegan.append { [weak self] in
-            if self?.isRecording == true { self?.cancelDictation() }
+            if self?.isRecording == true { NSLog("HyprVox: interruption during a dictation, take kept") }
         }
         // HyprMux (on launch / foreground) and the keyboard (when it shows) ask whether a session is
         // on: answer with the current state. The ask means someone is about to use it, so a timed
@@ -105,6 +111,11 @@ final class ListeningSession: ObservableObject {
     func stop() {
         endTimer?.invalidate()
         endTimer = nil
+        if isRecording {
+            let samples = endDictation()
+            NSLog("HyprVox: session ended during a dictation, the take goes to text (\(samples.count) samples)")
+            onTakeCut?(samples)
+        }
         capture.close()
         if let sinkID { audio.removeSink(sinkID) }
         sinkID = nil
@@ -149,6 +160,16 @@ final class ListeningSession: ObservableObject {
         next.recordingSeq = seq
         write(next)
         scheduleEnd()
+    }
+
+    /// A start while a take is already open (a new keyboard after the screen locked or the keyboard was hidden):
+    /// the open take goes on under the new seq, its samples kept.
+    func continueDictation(seq: Int) {
+        guard isRecording else { return }
+        var next = state.renewed()
+        next.recordingSeq = seq
+        write(next)
+        NSLog("HyprVox: dictation continues as seq \(seq), take kept")
     }
 
     /// Closes the dictation and returns its samples.

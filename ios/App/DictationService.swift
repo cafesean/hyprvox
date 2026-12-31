@@ -40,6 +40,12 @@ final class DictationService {
             Task { @MainActor in DictationService.shared.handle(ack) }
         }
         session.onLevel = { [weak self] level in self?.publish(level: level) }
+        // The session ended under an open take: what was heard still becomes text (typed, or copied + History).
+        session.onTakeCut = { [weak self] samples in
+            guard let self, let seq = self.openSeq else { return }
+            self.openSeq = nil
+            Task { await self.transcribe(samples, seq: seq) }
+        }
         // Load the model in the background so the first dictation does not wait for it.
         Task { try? await self.loadActiveModel() }
     }
@@ -50,6 +56,13 @@ final class DictationService {
         case .start:
             do {
                 if AudioCoordinator.shared.notetakerRecording { throw KitError("Notetaker is recording") }
+                // A take is still open (the keyboard that started it was hidden or the screen locked): keep
+                // recording into it, never start over (Sean 2026-12-31: nothing he said is ever lost).
+                if openSeq != nil, session.isRecording {
+                    session.continueDictation(seq: request.seq)
+                    openSeq = request.seq
+                    return
+                }
                 try session.beginDictation(seq: request.seq)
                 openSeq = request.seq
                 levels = []

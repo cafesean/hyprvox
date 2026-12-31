@@ -6,6 +6,66 @@ final class KeyboardPanelTests: XCTestCase {
     let t0 = Date(timeIntervalSince1970: 10_000)
     var live: ListeningState { ListeningState(active: true, length: .oneHour, startedAt: t0, endsAt: t0.addingTimeInterval(3600)) }
 
+    // Sean 2026-12-31: screen lock or a tap that hides the keyboard lost the take; only his stop tap ends it.
+    func recording(_ seq: Int) -> ListeningState { var s = live; s.recordingSeq = seq; return s }
+
+    func testNewKeyboardPicksUpTheAppsOpenTakeAndTheStopTypesIt() {
+        var panel = KeyboardPanel(phase: .ready)
+        panel.refresh(state: recording(7), fullAccess: true, now: t0)
+        XCTAssertEqual(panel.phase, .listening(seq: 7, holding: false), "shown as listening, not Hold or tap")
+        XCTAssertTrue(panel.adopted)
+        XCTAssertNil(panel.micDown(at: t0), "a tap on the red stop never starts a second take")
+        XCTAssertEqual(panel.micUp(at: t0.addingTimeInterval(0.1)), .stop)
+        XCTAssertEqual(panel.phase, .transcribing(seq: 7))
+        XCTAssertFalse(panel.sendsText)
+    }
+
+    func testPickedUpTakeSendsOnDone() {
+        var panel = KeyboardPanel(phase: .ready)
+        panel.refresh(state: recording(3), fullAccess: true, now: t0)
+        XCTAssertEqual(panel.done(), .stop)
+        XCTAssertTrue(panel.sendsText)
+    }
+
+    func testOwnClosedTakeIsNotPickedUpFromAStaleState() {
+        var panel = KeyboardPanel(phase: .ready)
+        _ = panel.micDown(at: t0); panel.started(seq: 5)
+        _ = panel.micUp(at: t0.addingTimeInterval(1))   // hold release: stop
+        panel.finished(LinkResult(seq: 5, text: "hi", outcome: .typed, seconds: 1), state: recording(5), fullAccess: true, now: t0)
+        panel.refresh(state: recording(5), fullAccess: true, now: t0)
+        XCTAssertEqual(panel.phase, .ready)
+        var cancelled = KeyboardPanel(phase: .ready)
+        cancelled.refresh(state: recording(9), fullAccess: true, now: t0)
+        XCTAssertEqual(cancelled.cancel(state: recording(9), fullAccess: true, now: t0), .cancel)
+        cancelled.refresh(state: recording(9), fullAccess: true, now: t0)
+        XCTAssertEqual(cancelled.phase, .ready, "✕ is not undone by a state that has not caught up")
+    }
+
+    func testPickedUpTakeClosedElsewhereFollowsTheApp() {
+        var panel = KeyboardPanel(phase: .ready)
+        panel.refresh(state: recording(4), fullAccess: true, now: t0)
+        panel.refresh(state: live, fullAccess: true, now: t0)
+        XCTAssertEqual(panel.phase, .ready)
+        XCTAssertFalse(panel.adopted)
+    }
+
+    func testOwnTakeIsNotDroppedBeforeTheAppTakesIt() {
+        var panel = KeyboardPanel(phase: .ready)
+        _ = panel.micDown(at: t0); panel.started(seq: 2)
+        _ = panel.micUp(at: t0.addingTimeInterval(0.1))
+        panel.refresh(state: live, fullAccess: true, now: t0)
+        XCTAssertEqual(panel.phase, .listening(seq: 2, holding: false))
+    }
+
+    func testNoPickUpWithoutFullAccessOrSession() {
+        var panel = KeyboardPanel(phase: .ready)
+        panel.refresh(state: recording(1), fullAccess: false, now: t0)
+        XCTAssertEqual(panel.phase, .needsFullAccess)
+        var off = ListeningState(); off.recordingSeq = 1
+        panel.refresh(state: off, fullAccess: true, now: t0)
+        XCTAssertEqual(panel.phase, .noSession)
+    }
+
     func testTapStartsAndStaysOpenThenTapTypes() {
         var panel = KeyboardPanel(phase: .ready)
         XCTAssertEqual(panel.micDown(at: t0), .start(mode: .hold))

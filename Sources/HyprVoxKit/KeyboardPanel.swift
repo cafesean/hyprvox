@@ -44,6 +44,13 @@ public struct KeyboardPanel: Equatable, Sendable {
     /// The open stop was ✓: after typing the text, ask the host app to send it (HyprMux sends its
     /// composer on `DictationSignal.send`). A red stop or a hold release only types.
     public private(set) var sendsText = false
+    /// The open take this keyboard picked up from the app (shared state recordingSeq) instead of starting it:
+    /// a new keyboard instance after the screen locked or the keyboard was hidden (Sean 2026-12-31: only his
+    /// own stop tap ends a take; nothing he said is ever lost).
+    public private(set) var adopted = false
+    /// The last take this keyboard closed itself (stop, ✓, ✕, or given up): never picked up again from a
+    /// shared state that has not caught up yet.
+    private var closedSeq: Int?
 
     public init(phase: Phase = .ready) { self.phase = phase }
 
@@ -111,16 +118,37 @@ public struct KeyboardPanel: Equatable, Sendable {
     /// The shared state changed (session on or off, Notetaker started). Never interrupts a dictation.
     public mutating func refresh(state: ListeningState, fullAccess: Bool, now: Date = Date()) {
         switch phase {
-        case .listening, .transcribing:
-            // The session ended under us (length reached, mic lost): the dictation is gone.
-            if !state.isLive(at: now) && state.recordingSeq == nil, case .listening = phase {
+        case .listening(let seq, _):
+            if !state.isLive(at: now) && state.recordingSeq == nil {
+                // The session ended under us (length reached, mic lost); the app sends what it heard.
+                closedSeq = seq
+                adopted = false
                 phase = resting(state: state, fullAccess: fullAccess, now: now)
                 message = "The listening session ended"
+            } else if adopted && state.recordingSeq != seq {
+                // The take this keyboard picked up was closed or continued elsewhere: follow the app.
+                closedSeq = seq
+                adopted = false
+                phase = resting(state: state, fullAccess: fullAccess, now: now)
+                adoptOpenTake(state: state, fullAccess: fullAccess, now: now)
             }
+        case .transcribing:
+            break
         default:
             if let silent = silentSessionStart, state.startedAt != silent { silentSessionStart = nil }
             phase = resting(state: state, fullAccess: fullAccess, now: now)
+            adoptOpenTake(state: state, fullAccess: fullAccess, now: now)
         }
+    }
+
+    /// The app is still recording a take this keyboard did not start (the keyboard was hidden or the screen
+    /// locked, and iOS made a new keyboard): show it as listening, so the red stop types it and ✓ sends it.
+    /// Before this, the new keyboard showed "Hold or tap", and the next tap started a new take over it.
+    private mutating func adoptOpenTake(state: ListeningState, fullAccess: Bool, now: Date) {
+        guard phase == .ready, let seq = state.recordingSeq, seq != closedSeq else { return }
+        phase = .listening(seq: seq, holding: false)
+        adopted = true
+        sendsText = false
     }
 
     public var isTranscribing: Bool {
@@ -131,6 +159,8 @@ public struct KeyboardPanel: Equatable, Sendable {
     /// The app did not take the start or the stop in time: it is suspended or gone, though the
     /// shared state still says the session is on. Drop the dictation; the next mic tap opens the app.
     public mutating func appDidNotAnswer(state: ListeningState, fullAccess: Bool, now: Date = Date()) {
+        if let seq = recordingSeq { closedSeq = seq }
+        adopted = false
         silentSessionStart = state.startedAt ?? .distantPast
         phase = resting(state: state, fullAccess: fullAccess, now: now)
         message = "HyprVox stopped listening. Tap the mic to start it again."
@@ -143,6 +173,8 @@ public struct KeyboardPanel: Equatable, Sendable {
     /// and a busy app can answer that late while its session is fine (Sean 2026-12-29 22:0x).
     public mutating func startNotTaken(state: ListeningState, fullAccess: Bool, now: Date = Date()) -> Action? {
         guard isRecording else { return nil }
+        closedSeq = recordingSeq
+        adopted = false
         silentSessionStart = state.startedAt ?? .distantPast
         phase = resting(state: state, fullAccess: fullAccess, now: now)
         message = nil
@@ -184,6 +216,7 @@ public struct KeyboardPanel: Equatable, Sendable {
     /// The link answered a start with its seq.
     public mutating func started(seq: Int) {
         sendsText = false
+        adopted = false
         phase = .listening(seq: seq, holding: pressedAt != nil)
     }
 
@@ -199,6 +232,8 @@ public struct KeyboardPanel: Equatable, Sendable {
         }
         // Released after holding, or a second tap (the red stop): type it, never send.
         sendsText = false
+        closedSeq = seq
+        adopted = false
         phase = .transcribing(seq: seq)
         return .stop
     }
@@ -207,6 +242,8 @@ public struct KeyboardPanel: Equatable, Sendable {
     public mutating func done() -> Action? {
         guard case .listening(let seq, _) = phase else { return nil }
         sendsText = true
+        closedSeq = seq
+        adopted = false
         phase = .transcribing(seq: seq)
         return .stop
     }
@@ -218,6 +255,8 @@ public struct KeyboardPanel: Equatable, Sendable {
             return nil
         }
         guard isRecording else { return nil }
+        closedSeq = recordingSeq
+        adopted = false
         phase = resting(state: state, fullAccess: fullAccess, now: now)
         return .cancel
     }
