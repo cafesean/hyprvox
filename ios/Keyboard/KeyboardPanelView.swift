@@ -99,8 +99,13 @@ struct KeyboardPanelView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             if recording {
-                key(id: "kb.done", label: "Send", width: Metrics.smallKey, fill: Palette.blue, action: model.done) {
-                    Image(systemName: "checkmark").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                // Owner 2026-12-31: the blue check did not read as "send now"; the send arrow HyprMux uses does.
+                key(id: "kb.done", label: "Send", width: Metrics.smallKey, action: model.done) {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .background(Circle().fill(Palette.blue))
                 }
             } else {
                 RepeatKey(action: model.deleteBackward) {

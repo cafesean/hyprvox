@@ -148,9 +148,9 @@ final class KeyboardPanelTests: XCTestCase {
         _ = panel.micDown(at: t0); panel.started(seq: 9)
         XCTAssertEqual(panel.status, "Release to type", "held")
         _ = panel.micUp(at: t0.addingTimeInterval(0.1))
-        XCTAssertEqual(panel.status, "Stop types · ✓ sends", "tap mode")
+        XCTAssertEqual(panel.status, "Stop types · ↑ sends", "tap mode")
         panel.message = "Nothing heard"
-        XCTAssertEqual(panel.status, "Stop types · ✓ sends", "a message never hides the recording hint")
+        XCTAssertEqual(panel.status, "Stop types · ↑ sends", "a message never hides the recording hint")
         XCTAssertEqual(KeyboardPanel(phase: .noSession).status, "Tap the mic to start")
         XCTAssertEqual(KeyboardPanel(phase: .needsFullAccess).status, "Allow Full Access in Settings")
         var idle = KeyboardPanel(phase: .ready)

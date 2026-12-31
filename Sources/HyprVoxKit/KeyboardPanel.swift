@@ -289,7 +289,7 @@ public struct KeyboardPanel: Equatable, Sendable {
     /// session label. A message ("Nothing heard", an error) shows here while not recording.
     public var status: String {
         switch phase {
-        case .listening(_, let holding): return holding ? "Release to type" : "Stop types · ✓ sends"
+        case .listening(_, let holding): return holding ? "Release to type" : "Stop types · ↑ sends"
         case .transcribing: return "Typing…"
         default: break
         }
