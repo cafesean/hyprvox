@@ -66,6 +66,27 @@ final class KeyboardPanelTests: XCTestCase {
         XCTAssertEqual(panel.phase, .noSession)
     }
 
+    // Owner 2027-01-01: a long take timed out in the keyboard and was "failed"; its text must still go in.
+    func testLateTextIsTypedAfterTheWaitRanOut() {
+        var panel = KeyboardPanel(phase: .ready)
+        _ = panel.micDown(at: t0); panel.started(seq: 8)
+        _ = panel.micUp(at: t0.addingTimeInterval(1))
+        panel.resultTimedOut(seq: 8, state: live, fullAccess: true, now: t0)
+        XCTAssertEqual(panel.lateSeq, 8)
+        XCTAssertTrue(panel.takeLate(LinkResult(seq: 8, text: "long take", outcome: .typed, seconds: 300)))
+        XCTAssertNil(panel.lateSeq)
+        XCTAssertFalse(panel.takeLate(LinkResult(seq: 8, text: "again", outcome: .typed, seconds: 300)), "only once")
+    }
+
+    func testLateTextDoesNotCutIntoANewerTake() {
+        var panel = KeyboardPanel(phase: .ready)
+        _ = panel.micDown(at: t0); panel.started(seq: 8)
+        _ = panel.micUp(at: t0.addingTimeInterval(1))
+        panel.resultTimedOut(seq: 8, state: live, fullAccess: true, now: t0)
+        _ = panel.micDown(at: t0); panel.started(seq: 9)
+        XCTAssertFalse(panel.takeLate(LinkResult(seq: 8, text: "old", outcome: .typed, seconds: 300)))
+    }
+
     func testTapStartsAndStaysOpenThenTapTypes() {
         var panel = KeyboardPanel(phase: .ready)
         XCTAssertEqual(panel.micDown(at: t0), .start(mode: .hold))
@@ -257,8 +278,9 @@ final class KeyboardPanelTests: XCTestCase {
         XCTAssertEqual(panel.phase, .transcribing(seq: 9), "an older timer does nothing")
         panel.resultTimedOut(seq: 9, state: live, fullAccess: true, now: t0)
         XCTAssertEqual(panel.phase, .ready)
-        XCTAssertEqual(panel.status, "HyprVox did not send the text. Try again.")
-        XCTAssertEqual(KeyboardPanel.resultTimeout(recordedSeconds: 60), 50)
+        XCTAssertEqual(panel.status, "Still writing it out. It goes in here when ready, and into History.")
+        XCTAssertEqual(KeyboardPanel.resultTimeout(recordedSeconds: 60), 90)
+        XCTAssertEqual(KeyboardPanel.resultTimeout(recordedSeconds: 300), 330, "a 5 minute take gets 5.5 minutes")
     }
 
     // Owner 2026-12-28: "full of friction": a new session each time, a second tap after coming back.

@@ -85,8 +85,10 @@ public struct KeyboardPanel: Equatable, Sendable {
     public static let answerTimeout: TimeInterval = 2.5
 
     /// How long the app has to send the text after a stop: a base plus half the recorded length.
+    /// Owner 2027-01-01: a 3-5 minute take in ChatGPT "was trying to send, and then it failed": half the take was too
+    /// short for a long take. Now the whole length of the take on top of the base.
     public static func resultTimeout(recordedSeconds: TimeInterval) -> TimeInterval {
-        20 + max(0, recordedSeconds) / 2
+        30 + max(0, recordedSeconds)
     }
 
     /// The resting phase, with a session the app stopped answering for counted as no session.
@@ -192,7 +194,27 @@ public struct KeyboardPanel: Equatable, Sendable {
     public mutating func resultTimedOut(seq: Int, state: ListeningState, fullAccess: Bool, now: Date = Date()) {
         guard case .transcribing(let open) = phase, open == seq else { return }
         phase = resting(state: state, fullAccess: fullAccess, now: now)
-        message = "HyprVox did not send the text. Try again."
+        lateSeq = seq
+        message = "Still writing it out. It goes in here when ready, and into History."
+    }
+
+    /// The take this keyboard stopped waiting for (result timed out): its text still goes in when it arrives.
+    public private(set) var lateSeq: Int?
+
+    /// A result for the take the keyboard gave up on. True = type it now (never send). A newer take in progress
+    /// wins: the late text then stays in History (the app saves it).
+    public mutating func takeLate(_ result: LinkResult) -> Bool {
+        guard let late = lateSeq, result.seq == late else { return false }
+        lateSeq = nil
+        guard !isRecording, !isTranscribing else { return false }
+        switch result.outcome {
+        case .typed, .copiedOnly:
+            message = nil
+            return !result.text.isEmpty
+        case .nothingHeard: message = "Nothing heard"
+        case .failed: message = result.error ?? "Could not turn that into text"
+        }
+        return false
     }
 
     // MARK: Mic key

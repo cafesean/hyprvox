@@ -336,6 +336,15 @@ final class KeyboardModel: ObservableObject {
     }
 
     private func received(_ result: LinkResult) {
+        // A long take the keyboard stopped waiting for: its text still goes in (typed, never sent).
+        if panel.recordingSeq == nil, panel.lateSeq == result.seq {
+            if panel.takeLate(result), let proxy {
+                proxy.insertText(Self.spaced(result.text, after: proxy.documentContextBeforeInput))
+                try? link.acknowledge(result, outcome: .typed)
+            }
+            if panel.message != nil { scheduleMessageClear() }
+            return
+        }
         guard let seq = panel.recordingSeq, result.seq >= seq else { return }
         answerTimer?.invalidate()
         began.taken() // the app answered: it owns the began/ended pair

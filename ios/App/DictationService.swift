@@ -105,14 +105,26 @@ final class DictationService {
 
     private func transcribe(_ samples: [Float], seq: Int) async {
         let seconds = Double(samples.count) / TranscribeEngine.sampleRate
-        do {
-            try await loadActiveModel()
-            let text = try await engine.text(samples).trimmingCharacters(in: .whitespacesAndNewlines)
-            NSLog("HyprVox: dictation seq \(seq) done, \(text.count) characters")
-            finish(LinkResult(seq: seq, text: text, outcome: text.isEmpty ? .nothingHeard : .typed, seconds: seconds), save: true)
-        } catch {
-            finish(LinkResult(seq: seq, text: "", outcome: .failed, seconds: seconds, error: error.localizedDescription), save: true)
+        // Owner 2027-01-01: nothing said is lost. A failed turn into text is tried once more; if it fails again the
+        // audio is kept (TakeStore) and the keyboard and History say so.
+        var lastError: Error?
+        for attempt in 1...2 {
+            do {
+                try await loadActiveModel()
+                let text = try await engine.text(samples).trimmingCharacters(in: .whitespacesAndNewlines)
+                NSLog("HyprVox: dictation seq \(seq) done, \(text.count) characters (attempt \(attempt))")
+                finish(LinkResult(seq: seq, text: text, outcome: text.isEmpty ? .nothingHeard : .typed, seconds: seconds), save: true)
+                return
+            } catch {
+                lastError = error
+                NSLog("HyprVox: dictation seq \(seq) failed (attempt \(attempt)): \(error.localizedDescription)")
+            }
         }
+        let kept = TakeStore.save(samples, seq: seq)
+        let why = kept != nil
+            ? "Couldn't turn it into text. The recording is kept in HyprVox."
+            : (lastError?.localizedDescription ?? "Could not turn that into text")
+        finish(LinkResult(seq: seq, text: "", outcome: .failed, seconds: seconds, error: why), save: true)
     }
 
     private func finish(_ result: LinkResult, save: Bool) {
