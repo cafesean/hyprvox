@@ -20,6 +20,22 @@ final class HistoryModel: ObservableObject {
 
     func reload() { entries = store.read() }
 
+    /// Kept takes being turned into text now (Try again).
+    @Published private(set) var retrying: Set<UUID> = []
+    @Published var retryMessage: String?
+
+    /// Try again on a kept take (owner 2027-01-01: nothing said is ever lost).
+    func retry(_ entry: DictationEntry) {
+        guard !retrying.contains(entry.id) else { return }
+        retrying.insert(entry.id)
+        Task {
+            let problem = await DictationService.shared.retry(entry)
+            retrying.remove(entry.id)
+            retryMessage = problem
+            reload()
+        }
+    }
+
     func rows(_ query: String) -> [DictationEntry] { HistoryList.rows(entries, query: query) }
 
     func delete(_ id: UUID) {
@@ -45,7 +61,8 @@ struct HistoryView: View {
             let rows = model.rows(query)
             List {
                 ForEach(rows) { entry in
-                    HistoryRow(entry: entry, copied: copied == entry.id) { copy(entry) }
+                    HistoryRow(entry: entry, copied: copied == entry.id, retrying: model.retrying.contains(entry.id),
+                               onRetry: { model.retry(entry) }) { copy(entry) }
                         .swipeActions(edge: .trailing) {
                             Button("Delete", role: .destructive) { model.delete(entry.id) }
                         }
@@ -80,6 +97,7 @@ struct HistoryView: View {
                 Text("This deletes every dictation on this iPhone. It cannot be undone.")
             }
             .recordingBanner()
+            .retryAlert(model)
         }
         .onAppear { model.reload() }
         .onChange(of: phase) { _, now in if now == .active { model.reload() } }
@@ -97,6 +115,16 @@ struct HistoryView: View {
 }
 
 /// A section title as the approved frames draw it: semibold, primary colour, not upper case.
+extension View {
+    /// What Try again on a kept take ran into (the recording stays).
+    func retryAlert(_ model: HistoryModel) -> some View {
+        alert(model.retryMessage ?? "", isPresented: Binding(get: { model.retryMessage != nil },
+                                                             set: { if !$0 { model.retryMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+}
+
 struct SectionTitle: View {
     let text: String
     init(_ text: String) { self.text = text }
@@ -112,6 +140,9 @@ struct HistoryRow: View {
 
     let entry: DictationEntry
     let copied: Bool
+    /// A kept take (its text could not be made) shows Try again in place of Copy.
+    var retrying: Bool = false
+    var onRetry: (() -> Void)?
     /// Sean 2026-12-26: "we should just show a copy icon and then user taps it ... we don't need to move the entire block
     /// of text". The icon is always there in a fixed frame; a copy swaps it for a checkmark in place (no layout change).
     let onCopy: () -> Void
@@ -123,12 +154,41 @@ struct HistoryRow: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("row.caption")
-                Text(entry.text.isEmpty ? "(nothing heard)" : entry.text)
+                Text(kept != nil ? "Couldn't turn it into text. The recording is kept." : entry.text.isEmpty ? "(nothing heard)" : entry.text)
                     .foregroundStyle(entry.text.isEmpty ? .secondary : .primary)
                     .lineLimit(4)
                     .accessibilityIdentifier("row.text")
             }
             Spacer(minLength: 8)
+            if kept != nil, let onRetry {
+                Button(action: onRetry) {
+                    Group {
+                        if retrying { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+                    }
+                    .font(.body)
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 32, height: 32)
+                }
+                .buttonStyle(.borderless)
+                .disabled(retrying)
+                .accessibilityIdentifier("row.retry")
+                .accessibilityLabel(retrying ? "Making text" : "Try again")
+            } else {
+                copyButton
+            }
+        }
+        .contextMenu {
+            if let kept { ShareLink("Share recording", item: TakeStore.url(kept)) }
+        }
+    }
+
+    /// The kept recording of this entry, when its file is still there.
+    private var kept: String? {
+        guard let take = entry.take, TakeStore.exists(take) else { return nil }
+        return take
+    }
+
+    private var copyButton: some View {
             Button(action: onCopy) {
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     .font(.body)
@@ -140,6 +200,5 @@ struct HistoryRow: View {
             .disabled(entry.text.isEmpty)
             .accessibilityIdentifier("row.copy")
             .accessibilityLabel(copied ? "Copied" : "Copy")
-        }
     }
 }

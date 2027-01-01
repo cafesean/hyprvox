@@ -131,6 +131,8 @@ final class KeyboardModel: ObservableObject {
 
     var fullAccess: Bool { controller?.hasFullAccess ?? false }
     var proxy: UITextDocumentProxy? { controller?.textDocumentProxy }
+    /// The text field the last take began in: late text goes only there (captain 129, 2027-01-01).
+    private var takeField: UUID?
 
     func appeared() {
         reloadState()
@@ -198,6 +200,7 @@ final class KeyboardModel: ObservableObject {
                 began.posted()
                 let seq = try link.requestStart(mode: mode)
                 panel.started(seq: seq)
+                takeField = proxy?.documentIdentifier
                 recordingSince = Date()
                 watchStart(seq: seq)
             case .stop:
@@ -338,7 +341,8 @@ final class KeyboardModel: ObservableObject {
     private func received(_ result: LinkResult) {
         // A long take the keyboard stopped waiting for: its text still goes in (typed, never sent).
         if panel.recordingSeq == nil, panel.lateSeq == result.seq {
-            if panel.takeLate(result), let proxy {
+            let sameField = takeField == nil || proxy?.documentIdentifier == takeField
+            if panel.takeLate(result, sameField: sameField), let proxy {
                 proxy.insertText(Self.spaced(result.text, after: proxy.documentContextBeforeInput))
                 try? link.acknowledge(result, outcome: .typed)
             }

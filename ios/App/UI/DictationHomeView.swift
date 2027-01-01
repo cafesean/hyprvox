@@ -54,7 +54,8 @@ struct DictationHomeView: View {
                         Text("Your dictations show here.").foregroundStyle(.secondary)
                     } else {
                         ForEach(recent) { entry in
-                            HistoryRow(entry: entry, copied: copied == entry.id) { copy(entry) }
+                            HistoryRow(entry: entry, copied: copied == entry.id, retrying: history.retrying.contains(entry.id),
+                                       onRetry: { history.retry(entry) }) { copy(entry) }
                         }
                     }
                 } header: {
@@ -62,6 +63,7 @@ struct DictationHomeView: View {
                 }
             }
             .listRowSpacing(HistoryRow.cardGap)
+            .retryAlert(history)
             .navigationTitle("HyprVox")
             .recordingBanner()
             .onAppear { history.reload() }

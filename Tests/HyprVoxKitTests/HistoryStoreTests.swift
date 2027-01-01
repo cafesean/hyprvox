@@ -25,6 +25,21 @@ final class HistoryStoreTests: XCTestCase {
         XCTAssertEqual(store.read(), [])
     }
 
+    // Owner 2027-01-01: a kept take gets its text later (Try again); the entry is replaced in place.
+    func testUpdateGivesAKeptTakeItsText() throws {
+        let store = HistoryStore(url: url, keepDays: { 90 })
+        let kept = DictationEntry(text: "", seconds: 240, outcome: .failed, take: "take-1-8.caf")
+        try store.append(DictationEntry(text: "before", seconds: 1, outcome: .typed))
+        try store.append(kept)
+        var done = kept
+        done.text = "the long take"; done.outcome = .copiedOnly; done.take = nil
+        try store.update(done)
+        XCTAssertEqual(store.read().map(\.text), ["before", "the long take"])
+        XCTAssertNil(store.read()[1].take)
+        try store.update(DictationEntry(text: "nobody", seconds: 1, outcome: .typed)) // unknown id: no change
+        XCTAssertEqual(store.read().count, 2)
+    }
+
     func testFileMode0600() throws {
         let store = HistoryStore(url: url, keepDays: { 90 })
         try store.append(DictationEntry(text: "x", seconds: 1, outcome: .typed))

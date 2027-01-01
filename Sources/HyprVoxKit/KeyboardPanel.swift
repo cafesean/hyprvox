@@ -202,15 +202,21 @@ public struct KeyboardPanel: Equatable, Sendable {
     public private(set) var lateSeq: Int?
 
     /// A result for the take the keyboard gave up on. True = type it now (never send). A newer take in progress
-    /// wins: the late text then stays in History (the app saves it).
-    public mutating func takeLate(_ result: LinkResult) -> Bool {
+    /// wins: the late text then stays in History (the app saves it). `sameField` false = the focus moved to another
+    /// text field since the take began: the text is not typed there (it is copied and in History).
+    public mutating func takeLate(_ result: LinkResult, sameField: Bool = true) -> Bool {
         guard let late = lateSeq, result.seq == late else { return false }
         lateSeq = nil
         guard !isRecording, !isTranscribing else { return false }
         switch result.outcome {
         case .typed, .copiedOnly:
+            guard !result.text.isEmpty else { message = nil; return false }
+            guard sameField else {
+                message = "Your text is in History and copied."
+                return false
+            }
             message = nil
-            return !result.text.isEmpty
+            return true
         case .nothingHeard: message = "Nothing heard"
         case .failed: message = result.error ?? "Could not turn that into text"
         }

@@ -33,6 +33,21 @@ enum TakeStore {
         }
     }
 
+    static func url(_ name: String) -> URL { folder.appendingPathComponent(name) }
+
+    static func exists(_ name: String) -> Bool { FileManager.default.fileExists(atPath: url(name).path) }
+
+    /// The kept samples (16 kHz mono float), nil when the file is gone or unreadable.
+    static func load(_ name: String) -> [Float]? {
+        guard let file = try? AVAudioFile(forReading: url(name), commonFormat: .pcmFormatFloat32, interleaved: false),
+              let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+              (try? file.read(into: buffer)) != nil,
+              let channel = buffer.floatChannelData?[0] else { return nil }
+        return Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
+    }
+
+    static func remove(_ name: String) { try? FileManager.default.removeItem(at: url(name)) }
+
     private static func prune() {
         let fm = FileManager.default
         guard let items = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey]) else { return }

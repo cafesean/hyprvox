@@ -122,15 +122,40 @@ final class DictationService {
         }
         let kept = TakeStore.save(samples, seq: seq)
         let why = kept != nil
-            ? "Couldn't turn it into text. The recording is kept in HyprVox."
+            ? "Couldn't turn it into text. The recording is kept in HyprVox History: tap Try again there."
             : (lastError?.localizedDescription ?? "Could not turn that into text")
-        finish(LinkResult(seq: seq, text: "", outcome: .failed, seconds: seconds, error: why), save: true)
+        finish(LinkResult(seq: seq, text: "", outcome: .failed, seconds: seconds, error: why), save: true,
+               take: kept?.lastPathComponent)
     }
 
-    private func finish(_ result: LinkResult, save: Bool) {
+    /// History's Try again on a kept take: makes its text, puts it on the clipboard and in the entry, and lets the
+    /// recording go. Returns what went wrong, nil on success; the recording stays until its text is made.
+    func retry(_ entry: DictationEntry) async -> String? {
+        guard let name = entry.take, let samples = TakeStore.load(name) else { return "The recording is no longer there." }
+        do {
+            try await loadActiveModel()
+            let text = try await engine.text(samples).trimmingCharacters(in: .whitespacesAndNewlines)
+            var done = entry
+            done.text = text
+            done.outcome = text.isEmpty ? .nothingHeard : .copiedOnly
+            done.take = nil
+            try history.update(done)
+            if !text.isEmpty { UIPasteboard.general.string = text }
+            TakeStore.remove(name)
+            link.publishHistoryChanged()
+            NSLog("HyprVox: kept take \(name) now has \(text.count) characters")
+            return nil
+        } catch {
+            NSLog("HyprVox: kept take \(name) failed again: \(error.localizedDescription)")
+            return "Still couldn't turn it into text. The recording is kept."
+        }
+    }
+
+    private func finish(_ result: LinkResult, save: Bool, take: String? = nil) {
         do { try link.publish(result: result) } catch { NSLog("HyprVox: result publish failed: \(error.localizedDescription)") }
         guard save else { return }
-        let entry = DictationEntry(date: result.date, text: result.text, seconds: result.seconds, outcome: result.outcome)
+        let entry = DictationEntry(date: result.date, text: result.text, seconds: result.seconds, outcome: result.outcome,
+                                   take: take)
         guard result.outcome == .typed else { return self.save(entry) }
         // Wait for the keyboard to say it typed it; if it does not (keyboard gone), copy the text.
         let seq = result.seq

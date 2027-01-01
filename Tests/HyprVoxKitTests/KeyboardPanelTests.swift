@@ -78,6 +78,17 @@ final class KeyboardPanelTests: XCTestCase {
         XCTAssertFalse(panel.takeLate(LinkResult(seq: 8, text: "again", outcome: .typed, seconds: 300)), "only once")
     }
 
+    // Captain 129 2027-01-01: late text must not land in another field than the one the take began in.
+    func testLateTextInAnotherFieldIsNotTyped() {
+        var panel = KeyboardPanel(phase: .ready)
+        _ = panel.micDown(at: t0); panel.started(seq: 8)
+        _ = panel.micUp(at: t0.addingTimeInterval(1))
+        panel.resultTimedOut(seq: 8, state: live, fullAccess: true, now: t0)
+        XCTAssertFalse(panel.takeLate(LinkResult(seq: 8, text: "long take", outcome: .typed, seconds: 300), sameField: false))
+        XCTAssertEqual(panel.message, "Your text is in History and copied.")
+        XCTAssertNil(panel.lateSeq)
+    }
+
     func testLateTextDoesNotCutIntoANewerTake() {
         var panel = KeyboardPanel(phase: .ready)
         _ = panel.micDown(at: t0); panel.started(seq: 8)

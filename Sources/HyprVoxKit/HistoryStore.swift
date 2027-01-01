@@ -24,10 +24,12 @@ public struct DictationEntry: Codable, Equatable, Identifiable, Sendable {
     /// Length of the captured audio.
     public var seconds: Double
     public var outcome: DictationOutcome
+    /// File name of the kept recording (Takes/) when its text could not be made; nil once it has text.
+    public var take: String?
 
     public init(
         id: UUID = UUID(), date: Date = Date(), appName: String? = nil, bundleID: String? = nil, text: String,
-        seconds: Double, outcome: DictationOutcome
+        seconds: Double, outcome: DictationOutcome, take: String? = nil
     ) {
         self.id = id
         self.date = date
@@ -36,6 +38,7 @@ public struct DictationEntry: Codable, Equatable, Identifiable, Sendable {
         self.text = text
         self.seconds = seconds
         self.outcome = outcome
+        self.take = take
     }
 }
 
@@ -93,6 +96,15 @@ public final class HistoryStore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return Self.pruned(readLocked(), keepDays: keepDays(), now: now())
+    }
+
+    /// Replaces the entry with the same id (a kept take that now has its text); no entry, no change.
+    public func update(_ entry: DictationEntry) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        let all = readLocked()
+        guard all.contains(where: { $0.id == entry.id }) else { return }
+        try rewriteLocked(all.map { $0.id == entry.id ? entry : $0 })
     }
 
     public func delete(_ id: UUID) throws {
