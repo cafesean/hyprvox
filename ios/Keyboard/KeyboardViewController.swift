@@ -131,7 +131,7 @@ final class KeyboardModel: ObservableObject {
 
     var fullAccess: Bool { controller?.hasFullAccess ?? false }
     var proxy: UITextDocumentProxy? { controller?.textDocumentProxy }
-    /// The text field the last take began in: late text goes only there (captain 129, 2027-01-01).
+    /// The text field the last take began in: late text goes only there (review, 2027-01-01).
     private var takeField: UUID?
 
     func appeared() {

@@ -135,7 +135,7 @@ final class DictationService {
         do {
             try await loadActiveModel()
             let text = try await engine.text(samples).trimmingCharacters(in: .whitespacesAndNewlines)
-            // Captain 129 2027-01-01: no text heard is not a reason to let the recording go; it stays for another try.
+            // Review 2027-01-01: no text heard is not a reason to let the recording go; it stays for another try.
             guard !text.isEmpty else { return "Nothing was heard in it. The recording is kept." }
             var done = entry
             done.text = text

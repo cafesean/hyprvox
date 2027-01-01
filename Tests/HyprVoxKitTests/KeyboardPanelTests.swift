@@ -78,7 +78,7 @@ final class KeyboardPanelTests: XCTestCase {
         XCTAssertFalse(panel.takeLate(LinkResult(seq: 8, text: "again", outcome: .typed, seconds: 300)), "only once")
     }
 
-    // Captain 129 2027-01-01: late text must not land in another field than the one the take began in.
+    // Review 2027-01-01: late text must not land in another field than the one the take began in.
     func testLateTextInAnotherFieldIsNotTyped() {
         var panel = KeyboardPanel(phase: .ready)
         _ = panel.micDown(at: t0); panel.started(seq: 8)
@@ -313,7 +313,7 @@ final class KeyboardPanelTests: XCTestCase {
         XCTAssertFalse(KeyboardPanel.shouldAutoStart(pendingAt: t0, now: t0.addingTimeInterval(-1)))
     }
 
-    // x-release-captain-114 BACK on 291da0e: a began the app never took must get an ended.
+    // Review of 291da0e: a began the app never took must get an ended.
     func testBeganTheAppNeverTookGetsAnEnded() {
         var signal = KeyboardPanel.BeganSignal()
         signal.posted()
