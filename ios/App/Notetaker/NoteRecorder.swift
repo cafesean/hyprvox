@@ -29,6 +29,14 @@ final class NoteRecorder: ObservableObject {
     private var spool: AudioSpool?
     private var queue: [UUID] = []
     private var worker: Task<Void, Never>?
+    /// Owner 2027-01-01 15:09 ("takes quite a long time to transcribe. Is there a way to start transcription earlier?"):
+    /// the pieces of a note are turned into text while it is still recorded; at stop only the rest is left.
+    private var live: [UUID: (offset: Int, parts: [String])] = [:]
+    private var liveTask: Task<Void, Never>?
+    #if DEBUG
+    /// -dictationTestAudio: the note records that file, looped, in real time (simulator proof, no mic).
+    private var testFeed: Timer?
+    #endif
 
     init(store: NoteStore = NoteStore()) {
         self.store = store
@@ -52,14 +60,15 @@ final class NoteRecorder: ObservableObject {
         do {
             try store.save(note)
             let spool = try AudioSpool(url: store.audioURL(for: note.id))
-            try AudioCoordinator.shared.beginNotetaker(onSamples: { [weak self] samples in
+            if !startTestFeed(spool) { try AudioCoordinator.shared.beginNotetaker(onSamples: { [weak self] samples in
                 spool.append(samples)
                 let level = NoteRecorder.waveLevel(samples)
                 Task { @MainActor in self?.push(level) }
-            })
+            }) }
             self.spool = spool
             levels = Array(repeating: 0, count: Self.waveBars)
             recording = Recording(noteID: note.id, startedAt: now)
+            startLive(note.id, spool)
         } catch {
             try? store.delete(note.id)
             message = error.localizedDescription
@@ -71,8 +80,9 @@ final class NoteRecorder: ObservableObject {
     @discardableResult
     func stop() -> UUID? {
         guard let current = recording else { return nil }
-        AudioCoordinator.shared.endNotetaker()
+        if !stopTestFeed() { AudioCoordinator.shared.endNotetaker() }
         let seconds = spool?.seconds ?? Date().timeIntervalSince(current.startedAt)
+        liveTask?.cancel() // a piece already running finishes; transcribe(_:) waits for it
         spool?.close()
         spool = nil
         recording = nil
@@ -170,7 +180,68 @@ final class NoteRecorder: ObservableObject {
         }
     }
 
+    private func startTestFeed(_ spool: AudioSpool) -> Bool {
+        #if DEBUG
+        guard let test = TestAudio.fromLaunchArguments(), !test.samples.isEmpty else { return false }
+        let samples = test.samples
+        let step = AudioSpool.sampleRate / 10
+        var pos = 0
+        testFeed = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
+            var chunk: [Float] = []
+            while chunk.count < step {
+                let take = min(step - chunk.count, samples.count - pos)
+                chunk += samples[pos ..< pos + take]
+                pos = (pos + take) % samples.count
+            }
+            spool.append(chunk)
+        }
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    private func stopTestFeed() -> Bool {
+        #if DEBUG
+        guard let feed = testFeed else { return false }
+        feed.invalidate()
+        testFeed = nil
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    /// Takes every whole piece (up to 30 s, cut at a quiet moment) while the note records. The engine runs one job at
+    /// a time, so a dictation waits at most for the piece in progress.
+    private func startLive(_ id: UUID, _ spool: AudioSpool) {
+        live[id] = (0, [])
+        liveTask = Task { [weak self] in
+            let rate = AudioSpool.sampleRate
+            let window = 30 * rate
+            let modelURL = ActiveModel.url(store: ModelLibrary.shared.store)
+            guard FileManager.default.fileExists(atPath: modelURL.path),
+                  (try? await TranscribeEngine.shared.load(modelAt: modelURL)) != nil else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, let self, var head = self.live[id], spool.count - head.offset >= window else { continue }
+                let from = head.offset
+                let audio = spool.url
+                let samples = await Task.detached { AudioSpool.read(audio, from ..< from + window) }.value
+                let length = AudioChunks.cut(in: samples, sampleRate: rate, isLast: false)
+                let pieceStart = Date()
+                guard let text = try? await TranscribeEngine.shared.text(Array(samples.prefix(length))),
+                      self.live[id]?.offset == from else { return }
+                head.offset = from + length
+                if !text.isEmpty { head.parts.append(text) }
+                self.live[id] = head
+                NSLog("HyprVox: note piece of \(length / rate) s turned into text while recording, in \(String(format: "%.1f", Date().timeIntervalSince(pieceStart))) s")
+            }
+        }
+    }
+
     private func transcribe(_ id: UUID) async {
+        await liveTask?.value
         let library = ModelLibrary.shared
         let modelURL = ActiveModel.url(store: library.store)
         let modelName = library.activeName
@@ -185,8 +256,12 @@ final class NoteRecorder: ObservableObject {
             try await engine.load(modelAt: modelURL)
             let rate = AudioSpool.sampleRate
             let count = AudioSpool.sampleCount(audio)
-            var offset = 0
-            var parts: [String] = []
+            // What was turned into text while it recorded (same model); only the rest is left.
+            let head = live.removeValue(forKey: id)
+            var offset = head?.offset ?? 0
+            var parts: [String] = head?.parts ?? []
+            let startedAt = Date()
+            let liveSeconds = Double(offset) / Double(rate)
             // Pieces of up to 30 s, cut at a quiet moment.
             while offset < count {
                 let end = min(count, offset + 30 * rate)
@@ -198,6 +273,7 @@ final class NoteRecorder: ObservableObject {
                 transcribing[id] = Double(offset) / Double(max(1, count))
                 if store.note(id) == nil { return } // deleted meanwhile
             }
+            NSLog("HyprVox: note transcribed: audio \(count / rate) s, \(Int(liveSeconds)) s of it while recording, wait after stop \(String(format: "%.1f", Date().timeIntervalSince(startedAt))) s")
             try store.update(id) {
                 $0.transcript = parts.joined(separator: " ")
                 $0.status = .ready
