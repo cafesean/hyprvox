@@ -8,6 +8,7 @@ import Foundation
 ///   -proofModelPicker                                 open Settings > Speech model
 ///   -proofDownload <model id>                         start that download
 ///   -proofSeedHistory                                 add sample dictations when History is empty
+///   -proofSeedKeptTake                                keep selftest.wav as a failed take (History shows Try again)
 ///   -proofNoteFromSelftest                            make a note from the bundled selftest.wav (real transcript)
 ///   -proofOpenNote                                    open the newest note
 ///   -proofRecord                                      start a Notetaker recording
@@ -45,6 +46,7 @@ enum ProofLaunch {
         guard !prepared else { return }
         prepared = true
         if has("-proofSeedHistory") { seedHistory() }
+        if has("-proofSeedKeptTake") { seedKeptTake() }
     }
 
     @MainActor private static var prepared = false
@@ -79,6 +81,18 @@ enum ProofLaunch {
             try? await Task.sleep(for: .seconds(seconds))
             if let id = NoteRecorder.shared.stop() { openNote(id) }
         }
+    }
+
+    @MainActor
+    private static func seedKeptTake() {
+        guard let wav = Bundle.main.url(forResource: "selftest", withExtension: "wav"),
+              let samples = try? Audio16k.samples(of: wav),
+              let kept = TakeStore.save(samples, seq: 9_999) else { return }
+        let store = HistoryStore()
+        for old in store.read() { if let take = old.take, take != kept.lastPathComponent { TakeStore.remove(take) } }
+        try? store.clear()
+        try? store.append(DictationEntry(text: "", seconds: Double(samples.count) / 16_000, outcome: .failed,
+                                                  take: kept.lastPathComponent))
     }
 
     @MainActor
